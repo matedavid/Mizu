@@ -46,10 +46,12 @@ namespace Mizu
 
 #else
 
+#include "base/debug/discard.h"
+
 namespace Mizu
 {
 
-#define MIZU_ASSERT_DISCARD(...) (void)sizeof(__VA_ARGS__)
+#define MIZU_ASSERT_DISCARD(...) MIZU_DISCARD_ARGS(__VA_ARGS__)
 
 #define MIZU_ASSERT(cond, ...) MIZU_ASSERT_DISCARD(cond, __VA_ARGS__)
 

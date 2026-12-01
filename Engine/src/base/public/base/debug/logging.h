@@ -32,7 +32,9 @@ namespace Mizu
 
 #else
 
-#define MIZU_LOG_DISCARD(...) (void)sizeof(__VA_ARGS__)
+#include "base/debug/discard.h"
+
+#define MIZU_LOG_DISCARD(...) MIZU_DISCARD_ARGS(__VA_ARGS__)
 
 #define MIZU_LOG_SETUP
 
