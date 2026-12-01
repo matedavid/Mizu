@@ -94,6 +94,8 @@ VulkanDevice::VulkanDevice(const DeviceCreationDescription& desc)
 
     const VulkanSpecificConfiguration& vulkan_config = std::get<VulkanSpecificConfiguration>(desc.specific_config);
 
+    VulkanContext.frames_in_flight = desc.frames_in_flight;
+    VulkanContext.current_frame_in_flight_idx = 0;
     VulkanContext.binding_offsets = vulkan_config.binding_offsets;
 
     constexpr size_t MAX_INSTANCE_EXTENSIONS = 10;
@@ -583,11 +585,18 @@ static const VulkanFeature SPARSE_IMAGE_FEATURES[] = {
     MIZU_VULKAN_FEATURE(VkPhysicalDeviceFeatures2, features.sparseResidencyImage2D),
 };
 
-static const VulkanFeature RAY_TRACING_FEATURES[] = {
+static const VulkanFeature BUFFER_DEVICE_ADDRESS_FEATURES[] = {
     MIZU_VULKAN_FEATURE(VkPhysicalDeviceVulkan12Features, bufferDeviceAddress),
+};
+
+static const VulkanFeature RAY_TRACING_FEATURES[] = {
     MIZU_VULKAN_FEATURE(VkPhysicalDeviceAccelerationStructureFeaturesKHR, accelerationStructure),
     MIZU_VULKAN_FEATURE(VkPhysicalDeviceRayTracingPipelineFeaturesKHR, rayTracingPipeline),
     MIZU_VULKAN_FEATURE(VkPhysicalDeviceRayQueryFeaturesKHR, rayQuery),
+};
+
+static const VulkanFeature HOST_QUERY_RESET_FEATURES[] = {
+    MIZU_VULKAN_FEATURE(VkPhysicalDeviceVulkan12Features, hostQueryReset),
 };
 
 #undef MIZU_VULKAN_FEATURE
@@ -807,7 +816,10 @@ void VulkanDevice::select_physical_device(const DeviceRequirements& requirements
 
         m_optional_features = OptionalFeatures{};
 
-        if (info.has_ray_tracing_extensions)
+        m_optional_features.buffer_device_address =
+            are_features_supported(info.features, BUFFER_DEVICE_ADDRESS_FEATURES);
+
+        if (info.has_ray_tracing_extensions && m_optional_features.buffer_device_address)
         {
             m_optional_features.ray_tracing = are_features_supported(info.features, RAY_TRACING_FEATURES);
         }
@@ -817,9 +829,19 @@ void VulkanDevice::select_physical_device(const DeviceRequirements& requirements
             m_optional_features.sparse_buffers = are_features_supported(info.features, SPARSE_BUFFER_FEATURES);
             m_optional_features.sparse_images = are_features_supported(info.features, SPARSE_IMAGE_FEATURES);
         }
+
+        m_optional_features.host_query_reset = are_features_supported(info.features, HOST_QUERY_RESET_FEATURES);
+        m_optional_features.calibrated_timestamps = info.has_extension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
     }
 
     MIZU_VERIFY(m_physical_device != VK_NULL_HANDLE, "Failed to find a suitable Vulkan physical device");
+
+#if MIZU_PROFILING_ENABLED
+    if (!m_optional_features.calibrated_timestamps || !m_optional_features.host_query_reset)
+    {
+        MIZU_LOG_WARNING("Gpu profiling disabled, device lacks VK_EXT_calibrated_timestamps or hostQueryReset");
+    }
+#endif
 }
 
 void VulkanDevice::create_device(const DeviceRequirements& requirements)
@@ -848,7 +870,7 @@ void VulkanDevice::create_device(const DeviceRequirements& requirements)
         queue_create_infos.push_back(queue_create_info);
     }
 
-    inplace_vector<const char*, 8> device_extensions;
+    inplace_vector<const char*, 16> device_extensions;
 
     if (requirements.swapchain)
     {
@@ -862,6 +884,11 @@ void VulkanDevice::create_device(const DeviceRequirements& requirements)
             device_extensions.push_back(extension);
     }
 
+    if (m_optional_features.calibrated_timestamps)
+    {
+        device_extensions.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+    }
+
     VulkanFeatureChain supported{};
     add_feature_structures(supported, OPTIONAL_FEATURES);
     vkGetPhysicalDeviceFeatures2(m_physical_device, &supported.head());
@@ -872,6 +899,11 @@ void VulkanDevice::create_device(const DeviceRequirements& requirements)
     for (const VulkanFeature& feature : OPTIONAL_FEATURES)
     {
         feature.get(enabled) = feature.get(supported);
+    }
+
+    if (m_optional_features.buffer_device_address)
+    {
+        enable_features(enabled, BUFFER_DEVICE_ADDRESS_FEATURES);
     }
 
     if (m_optional_features.ray_tracing)
@@ -889,6 +921,11 @@ void VulkanDevice::create_device(const DeviceRequirements& requirements)
         enable_features(enabled, SPARSE_IMAGE_FEATURES);
     }
 
+    if (m_optional_features.host_query_reset)
+    {
+        enable_features(enabled, HOST_QUERY_RESET_FEATURES);
+    }
+
     // Create device
     VkDeviceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -900,6 +937,11 @@ void VulkanDevice::create_device(const DeviceRequirements& requirements)
     create_info.pEnabledFeatures = nullptr;
 
     VK_CHECK(vkCreateDevice(m_physical_device, &create_info, nullptr, &m_device));
+
+    if (m_optional_features.calibrated_timestamps)
+    {
+        initialize_calibrated_timestamps(m_instance, m_device);
+    }
 
     const VkPhysicalDeviceProperties properties = get_physical_device_properties(m_physical_device);
 
@@ -1051,7 +1093,14 @@ VulkanDevice::ThreadCommandInfo::Type& VulkanDevice::get_thread_command_info(std
 
 void VulkanDevice::prepare_frame(uint32_t frame_in_flight_idx)
 {
+    VulkanContext.current_frame_in_flight_idx = frame_in_flight_idx;
+
     VulkanContext.descriptor_manager->reset_transient(frame_in_flight_idx);
+
+    for (const std::unique_ptr<VulkanQueue>& queue : m_queues)
+    {
+        queue->collect_profiling_data(frame_in_flight_idx);
+    }
 }
 
 void VulkanDevice::wait_idle() const

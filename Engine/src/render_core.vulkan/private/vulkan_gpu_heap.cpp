@@ -34,7 +34,7 @@ VulkanGpuHeap::VulkanGpuHeap(GpuHeapDescription desc) : m_description(std::move(
 
     VkMemoryAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_info.pNext = VulkanContext.device->is_buffer_device_address_enabled() ? &allocate_flags_info : nullptr;
+    allocate_info.pNext = VulkanContext.device->get_optional_features().buffer_device_address ? &allocate_flags_info : nullptr;
     allocate_info.allocationSize = m_description.size;
     allocate_info.memoryTypeIndex = m_description.memory_type;
     VK_CHECK(vkAllocateMemory(VulkanContext.device->handle(), &allocate_info, nullptr, &m_memory));

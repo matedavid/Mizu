@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstring>
 
 #include "base/debug/assert.h"
 #include "base/debug/logging.h"
@@ -57,6 +58,11 @@ void VulkanCommandBuffer::begin()
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 
     VK_CHECK(vkBeginCommandBuffer(m_command_buffer, &info));
+
+#if MIZU_PROFILING_ENABLED
+    m_profiling_frame_idx = VulkanContext.current_frame_in_flight_idx;
+    m_tracy_ctx = VulkanContext.device->get_native_queue(m_type).get_tracy_context(m_profiling_frame_idx);
+#endif
 }
 
 void VulkanCommandBuffer::end()
@@ -64,6 +70,10 @@ void VulkanCommandBuffer::end()
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
     m_debug_bound_index_buffer = {};
+#endif
+
+#if MIZU_PROFILING_ENABLED
+    MIZU_ASSERT(m_profiling_zones.empty(), "Command buffer ended with {} open gpu markers", m_profiling_zones.size());
 #endif
 
     VK_CHECK(vkEndCommandBuffer(m_command_buffer));
@@ -1435,13 +1445,38 @@ void VulkanCommandBuffer::fill_buffer(const BufferResource& buffer, uint64_t siz
         buffer, BufferResourceState::TransferDst, BufferResourceState::UnorderedAccess, size, offset);
 }
 
-void VulkanCommandBuffer::begin_gpu_marker(std::string_view label) const
+void VulkanCommandBuffer::begin_gpu_marker(std::string_view label)
 {
     VK_DEBUG_BEGIN_GPU_MARKER(m_command_buffer, label);
+
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        m_profiling_zones.emplace(
+            m_tracy_ctx,
+            __LINE__,
+            __FILE__,
+            std::strlen(__FILE__),
+            __func__,
+            std::strlen(__func__),
+            label.data(),
+            label.size(),
+            m_command_buffer,
+            true);
+    }
+#endif
 }
 
-void VulkanCommandBuffer::end_gpu_marker() const
+void VulkanCommandBuffer::end_gpu_marker()
 {
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        MIZU_ASSERT(!m_profiling_zones.empty(), "end_gpu_marker called without a matching begin_gpu_marker");
+        m_profiling_zones.pop();
+    }
+#endif
+
     VK_DEBUG_END_GPU_MARKER(m_command_buffer);
 }
 

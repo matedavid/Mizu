@@ -2,9 +2,11 @@
 
 #include <glm/glm.hpp>
 #include <limits>
+#include <string_view>
 
 #include "base/containers/inplace_vector.h"
 #include "base/debug/assert.h"
+#include "base/debug/logging.h"
 #include "base/debug/profiling.h"
 #include "base/math/math.h"
 
@@ -24,14 +26,79 @@ static ID3D12Fence* get_native_fence(const SyncPoint& point)
     return static_cast<const Dx12Fence*>(point.fence)->handle();
 }
 
+#if MIZU_PROFILING_ENABLED
+
+static std::string_view get_tracy_context_name(CommandBufferType type)
+{
+    switch (type)
+    {
+    case CommandBufferType::Graphics:
+        return "Graphics Queue";
+    case CommandBufferType::Compute:
+        return "Compute Queue";
+    case CommandBufferType::Transfer:
+        return "Transfer Queue";
+    }
+
+    MIZU_UNREACHABLE("Invalid CommandBufferType");
+}
+
+static TracyD3D12Ctx create_tracy_context(ID3D12CommandQueue* queue, CommandBufferType type)
+{
+    const Dx12Device& device = *Dx12Context.device;
+
+    const std::string_view name = get_tracy_context_name(type);
+
+    if (queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_COPY)
+    {
+        D3D12_FEATURE_DATA_D3D12_OPTIONS3 options3{};
+        const HRESULT result = device.check_feature_support(D3D12_FEATURE_D3D12_OPTIONS3, options3);
+
+        if (FAILED(result) || !options3.CopyQueueTimestampQueriesSupported)
+        {
+            MIZU_LOG_WARNING("GPU profiling disabled for '{}', copy queue has no timestamp support", name);
+            return nullptr;
+        }
+    }
+
+    TracyD3D12Ctx ctx = TracyD3D12Context(device.handle(), queue);
+
+    TracyD3D12ContextName(ctx, name.data(), static_cast<uint16_t>(name.size()));
+
+    return ctx;
+}
+
+#endif
+
 Dx12Queue::Dx12Queue(ID3D12CommandQueue* queue, CommandBufferType type) : m_queue(queue), m_type(type)
 {
     m_fence = std::make_unique<Dx12Fence>(0);
+
+#if MIZU_PROFILING_ENABLED
+    m_tracy_ctx = create_tracy_context(m_queue, m_type);
+#endif
 }
 
 Dx12Queue::~Dx12Queue()
 {
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        TracyD3D12Destroy(m_tracy_ctx);
+    }
+#endif
+
     m_queue->Release();
+}
+
+void Dx12Queue::collect_profiling_data()
+{
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        TracyD3D12Collect(m_tracy_ctx);
+    }
+#endif
 }
 
 SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)

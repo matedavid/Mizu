@@ -8,6 +8,7 @@
 #include "render_core/rhi/queue.h"
 
 #include "vulkan_core.h"
+#include "vulkan_profiling.h"
 
 namespace Mizu::Vulkan
 {
@@ -40,8 +41,14 @@ class VulkanQueue : public Queue
     void submit_interop(std::span<const VkSemaphoreSubmitInfo> waits, std::span<const VkSemaphoreSubmitInfo> signals);
     VkResult present(const VkPresentInfoKHR& info);
 
-    [[nodiscard]] VkQueue handle() const { return m_handle; }
-    [[nodiscard]] uint32_t family() const { return m_family; }
+    void collect_profiling_data(uint32_t frame_in_flight_idx);
+
+#if MIZU_PROFILING_ENABLED
+    TracyVkCtx get_tracy_context(uint32_t frame_in_flight_idx) const;
+#endif
+
+    VkQueue handle() const { return m_handle; }
+    uint32_t family() const { return m_family; }
 
   private:
     VkQueue m_handle;
@@ -54,6 +61,15 @@ class VulkanQueue : public Queue
     std::vector<VkSemaphoreSubmitInfo> m_pending_waits;
 
     mutable std::mutex m_mutex;
+
+#if MIZU_PROFILING_ENABLED
+    struct ProfilingSlot
+    {
+        TracyVkCtx tracy_ctx = nullptr;
+        uint64_t last_submitted_value = 0;
+    };
+    std::vector<ProfilingSlot> m_profiling_slots;
+#endif
 };
 
 } // namespace Mizu::Vulkan

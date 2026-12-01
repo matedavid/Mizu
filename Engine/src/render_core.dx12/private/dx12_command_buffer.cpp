@@ -1,5 +1,7 @@
 #include "dx12_command_buffer.h"
 
+#include <cstring>
+
 #include "base/debug/assert.h"
 #include "base/debug/logging.h"
 #include "base/math/math.h"
@@ -28,6 +30,10 @@ static_assert(
 Dx12CommandBuffer::Dx12CommandBuffer(CommandBufferType type) : m_type(type)
 {
     m_command_list = Dx12Context.device->allocate_command_list(m_type, Dx12Context.current_frame_in_flight_idx);
+
+#if MIZU_PROFILING_ENABLED
+    m_tracy_ctx = Dx12Context.device->get_native_queue(m_type).get_tracy_context();
+#endif
 }
 
 Dx12CommandBuffer::~Dx12CommandBuffer()
@@ -57,6 +63,10 @@ void Dx12CommandBuffer::end()
 #if MIZU_DX12_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
     m_debug_bound_index_buffer = {};
+#endif
+
+#if MIZU_PROFILING_ENABLED
+    MIZU_ASSERT(m_profiling_zones.empty(), "Command buffer ended with {} open gpu markers", m_profiling_zones.size());
 #endif
 
     DX12_CHECK(m_command_list->Close());
@@ -1327,13 +1337,38 @@ void Dx12CommandBuffer::fill_buffer(const BufferResource& buffer, uint64_t size,
         shader_visible_gpu_handle, cpu_handle, native_buffer.handle(), values, 0, nullptr);
 }
 
-void Dx12CommandBuffer::begin_gpu_marker(std::string_view label) const
+void Dx12CommandBuffer::begin_gpu_marker(std::string_view label)
 {
     DX12_DEBUG_BEGIN_GPU_MARKER(m_command_list, label);
+
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        m_profiling_zones.emplace(
+            m_tracy_ctx,
+            __LINE__,
+            __FILE__,
+            std::strlen(__FILE__),
+            __func__,
+            std::strlen(__func__),
+            label.data(),
+            label.size(),
+            m_command_list,
+            true);
+    }
+#endif
 }
 
-void Dx12CommandBuffer::end_gpu_marker() const
+void Dx12CommandBuffer::end_gpu_marker()
 {
+#if MIZU_PROFILING_ENABLED
+    if (m_tracy_ctx != nullptr)
+    {
+        MIZU_ASSERT(!m_profiling_zones.empty(), "end_gpu_marker called without a matching begin_gpu_marker");
+        m_profiling_zones.pop();
+    }
+#endif
+
     DX12_DEBUG_END_GPU_MARKER(m_command_list);
 }
 

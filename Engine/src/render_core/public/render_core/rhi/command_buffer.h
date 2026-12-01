@@ -361,8 +361,8 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const = 0;
     void fill_buffer(const BufferResource& buffer, uint32_t data) const;
 
-    virtual void begin_gpu_marker(std::string_view label) const = 0;
-    virtual void end_gpu_marker() const = 0;
+    virtual void begin_gpu_marker(std::string_view label) = 0;
+    virtual void end_gpu_marker() = 0;
 };
 
 } // namespace Mizu

@@ -1,8 +1,11 @@
 #pragma once
 
+#include <stack>
+
 #include "render_core/rhi/command_buffer.h"
 
 #include "dx12_core.h"
+#include "dx12_profiling.h"
 
 namespace Mizu::Dx12
 {
@@ -106,8 +109,8 @@ class Dx12CommandBuffer : public CommandBuffer
 
     void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
 
-    void begin_gpu_marker(std::string_view label) const override;
-    void end_gpu_marker() const override;
+    void begin_gpu_marker(std::string_view label) override;
+    void end_gpu_marker() override;
 
     ID3D12GraphicsCommandList7* handle() const { return m_command_list; }
 
@@ -118,6 +121,11 @@ class Dx12CommandBuffer : public CommandBuffer
 
     bool m_render_pass_active = false;
     std::shared_ptr<Dx12Pipeline> m_bound_pipeline = nullptr;
+
+#if MIZU_PROFILING_ENABLED
+    TracyD3D12Ctx m_tracy_ctx = nullptr;
+    std::stack<tracy::D3D12ZoneScope> m_profiling_zones{};
+#endif
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
     struct DebugBoundVertexBuffer

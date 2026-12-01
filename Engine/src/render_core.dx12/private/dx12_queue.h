@@ -6,6 +6,7 @@
 #include "render_core/rhi/queue.h"
 
 #include "dx12_core.h"
+#include "dx12_profiling.h"
 
 namespace Mizu::Dx12
 {
@@ -30,6 +31,12 @@ class Dx12Queue : public Queue
     SyncPoint get_last_submitted() const override;
     void wait_idle() override;
 
+    void collect_profiling_data();
+
+#if MIZU_PROFILING_ENABLED
+    TracyD3D12Ctx get_tracy_context() const { return m_tracy_ctx; }
+#endif
+
     ID3D12CommandQueue* handle() const { return m_queue; }
 
   private:
@@ -40,6 +47,10 @@ class Dx12Queue : public Queue
     uint64_t m_last_value = 0;
 
     mutable std::mutex m_mutex;
+
+#if MIZU_PROFILING_ENABLED
+    TracyD3D12Ctx m_tracy_ctx = nullptr;
+#endif
 };
 
 } // namespace Mizu::Dx12

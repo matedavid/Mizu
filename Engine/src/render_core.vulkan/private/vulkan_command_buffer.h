@@ -1,9 +1,12 @@
 #pragma once
 
+#include <stack>
+
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/render_pass.h"
 
 #include "vulkan_core.h"
+#include "vulkan_profiling.h"
 
 namespace Mizu::Vulkan
 {
@@ -104,10 +107,14 @@ class VulkanCommandBuffer : public CommandBuffer
 
     void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
 
-    void begin_gpu_marker(std::string_view label) const override;
-    void end_gpu_marker() const override;
+    void begin_gpu_marker(std::string_view label) override;
+    void end_gpu_marker() override;
 
     VkCommandBuffer handle() const { return m_command_buffer; }
+
+#if MIZU_PROFILING_ENABLED
+    uint32_t get_profiling_frame_idx() const { return m_profiling_frame_idx; }
+#endif
 
   private:
     VkCommandBuffer m_command_buffer{VK_NULL_HANDLE};
@@ -116,6 +123,12 @@ class VulkanCommandBuffer : public CommandBuffer
     bool m_render_pass_active = false;
 
     std::shared_ptr<VulkanPipeline> m_bound_pipeline{nullptr};
+
+#if MIZU_PROFILING_ENABLED
+    TracyVkCtx m_tracy_ctx = nullptr;
+    uint32_t m_profiling_frame_idx = 0;
+    std::stack<tracy::VkCtxScope> m_profiling_zones{};
+#endif
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     struct DebugBoundVertexBuffer

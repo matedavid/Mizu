@@ -1,11 +1,14 @@
 #include "vulkan_queue.h"
 
 #include <algorithm>
+#include <format>
 #include <ranges>
+#include <string>
 #include <vector>
 
 #include "base/containers/inplace_vector.h"
 #include "base/debug/assert.h"
+#include "base/debug/logging.h"
 #include "base/debug/profiling.h"
 
 #include "vulkan_buffer_resource.h"
@@ -37,15 +40,103 @@ VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(const SyncPoint& point)
     return vulkan_semaphore_submit_info(static_cast<const VulkanFence*>(point.fence)->handle(), point.value);
 }
 
+#if MIZU_PROFILING_ENABLED
+
+static std::string_view get_tracy_context_name(CommandBufferType type)
+{
+    switch (type)
+    {
+    case CommandBufferType::Graphics:
+        return "Graphics Queue";
+    case CommandBufferType::Compute:
+        return "Compute Queue";
+    case CommandBufferType::Transfer:
+        return "Transfer Queue";
+    }
+
+    MIZU_UNREACHABLE("Invalid CommandBufferType");
+}
+
+static bool can_profile_family_queue(uint32_t queue_family, std::string_view name)
+{
+    const VulkanDevice& device = *VulkanContext.device;
+    const OptionalFeatures& features = device.get_optional_features();
+
+    if (!features.calibrated_timestamps || !features.host_query_reset)
+        return false;
+
+    uint32_t family_count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device.get_physical_device(), &family_count, nullptr);
+
+    std::vector<VkQueueFamilyProperties> families(family_count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device.get_physical_device(), &family_count, families.data());
+
+    if (families[queue_family].timestampValidBits == 0)
+    {
+        MIZU_LOG_WARNING("GPU profiling disabled for '{}', queue family has no timestamp support", name);
+        return false;
+    }
+
+    return true;
+}
+
+static TracyVkCtx create_tracy_context(std::string_view queue_name, uint32_t frame_in_flight_idx)
+{
+    const VulkanDevice& device = *VulkanContext.device;
+
+    TracyVkCtx ctx = TracyVkContextHostCalibrated(
+        device.get_physical_device(),
+        device.handle(),
+        vkResetQueryPool,
+        vkGetPhysicalDeviceCalibrateableTimeDomainsEXT,
+        vkGetCalibratedTimestampsEXT);
+
+    const std::string name = std::format("{}_{}", queue_name, frame_in_flight_idx);
+    TracyVkContextName(ctx, name.data(), static_cast<uint16_t>(name.size()));
+
+    return ctx;
+}
+
+#endif
+
 VulkanQueue::VulkanQueue(VkQueue queue, uint32_t queue_family, CommandBufferType type)
     : m_handle(queue)
     , m_family(queue_family)
     , m_type(type)
 {
     m_fence = std::make_unique<VulkanFence>(0);
+
+#if MIZU_PROFILING_ENABLED
+    const std::string_view name = get_tracy_context_name(m_type);
+
+    if (can_profile_family_queue(m_family, name))
+    {
+        // We need one TracyCtx per frame in flight because TracyVkCollectHost calls vkResetQueryPool internally, which
+        // requires all GPU work using those queries to have finished. Having one per frame in flight guarantees the
+        // host does not reset the pool while another frame in flight is still doing work.
+
+        m_profiling_slots.resize(VulkanContext.frames_in_flight);
+
+        for (uint32_t i = 0; i < m_profiling_slots.size(); ++i)
+        {
+            m_profiling_slots[i] = ProfilingSlot{
+                .tracy_ctx = create_tracy_context(name, i),
+                .last_submitted_value = 0,
+            };
+        }
+    }
+#endif
 }
 
-VulkanQueue::~VulkanQueue() = default;
+VulkanQueue::~VulkanQueue()
+{
+#if MIZU_PROFILING_ENABLED
+    for (const ProfilingSlot& slot : m_profiling_slots)
+    {
+        TracyVkDestroy(slot.tracy_ctx);
+    }
+#endif
+}
 
 SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)
 {
@@ -85,6 +176,22 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
 
     m_last_value += 1;
     signals.push_back(vulkan_semaphore_submit_info(m_fence->handle(), m_last_value));
+
+#if MIZU_PROFILING_ENABLED
+    if (!m_profiling_slots.empty())
+    {
+        // Track the last submission using each slot, so collect_profiling_data only resets it once that work has
+        // finished. The frame wait in prepare_frame doesn't cover submissions made outside the frame (e.g. async
+        // uploads from job threads).
+        for (const CommandBuffer* command_buffer : command_buffers)
+        {
+            const VulkanCommandBuffer& native_command_buffer = static_cast<const VulkanCommandBuffer&>(*command_buffer);
+
+            const uint32_t frame_in_flight_idx = native_command_buffer.get_profiling_frame_idx();
+            m_profiling_slots[frame_in_flight_idx].last_submitted_value = m_last_value;
+        }
+    }
+#endif
 
     for (const SyncPoint& signal : info.signals)
         signals.push_back(vulkan_semaphore_submit_info(signal));
@@ -457,5 +564,33 @@ VkResult VulkanQueue::present(const VkPresentInfoKHR& info)
     const std::lock_guard lock(m_mutex);
     return vkQueuePresentKHR(m_handle, &info);
 }
+
+void VulkanQueue::collect_profiling_data([[maybe_unused]] uint32_t frame_in_flight_idx)
+{
+#if MIZU_PROFILING_ENABLED
+    if (m_profiling_slots.empty())
+        return;
+
+    const std::lock_guard lock(m_mutex);
+
+    const ProfilingSlot& slot = m_profiling_slots[frame_in_flight_idx];
+    if (m_fence->get_completed_value() < slot.last_submitted_value)
+        return;
+
+    TracyVkCollectHost(slot.tracy_ctx);
+#endif
+}
+
+#if MIZU_PROFILING_ENABLED
+
+TracyVkCtx VulkanQueue::get_tracy_context(uint32_t frame_in_flight_idx) const
+{
+    if (m_profiling_slots.empty())
+        return nullptr;
+
+    return m_profiling_slots[frame_in_flight_idx].tracy_ctx;
+}
+
+#endif
 
 } // namespace Mizu::Vulkan

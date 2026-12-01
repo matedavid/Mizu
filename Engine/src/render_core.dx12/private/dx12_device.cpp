@@ -652,6 +652,11 @@ void Dx12Device::prepare_frame(uint32_t frame_in_flight_idx)
     }
 
     Dx12Context.descriptor_manager->reset_transient(Dx12Context.current_frame_in_flight_idx);
+
+    for (const std::unique_ptr<Dx12Queue>& queue : m_queues)
+    {
+        queue->collect_profiling_data();
+    }
 }
 
 void Dx12Device::wait_idle() const

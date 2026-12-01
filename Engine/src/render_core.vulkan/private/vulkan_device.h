@@ -15,6 +15,16 @@ namespace Mizu::Vulkan
 
 struct VulkanPhysicalDeviceInfo;
 
+struct OptionalFeatures
+{
+    bool buffer_device_address = false;
+    bool ray_tracing = false;
+    bool sparse_buffers = false;
+    bool sparse_images = false;
+    bool host_query_reset = false;
+    bool calibrated_timestamps = false;
+};
+
 class VulkanDevice : public Device
 {
   public:
@@ -33,10 +43,10 @@ class VulkanDevice : public Device
     std::optional<uint32_t> find_memory_type_index(HeapDomain domain, uint32_t memory_type_bits) const;
     const VkPhysicalDeviceMemoryProperties& get_memory_properties() const { return m_memory_properties; }
 
-    bool is_buffer_device_address_enabled() const { return m_optional_features.ray_tracing; }
-
     bool is_queue_available(CommandBufferType type) const;
     VulkanQueue& get_native_queue(CommandBufferType type) const;
+
+    const OptionalFeatures& get_optional_features() const { return m_optional_features; }
 
     VkDevice handle() const { return m_device; }
     VkPhysicalDevice get_physical_device() const { return m_physical_device; }
@@ -104,12 +114,6 @@ class VulkanDevice : public Device
 
     VkPhysicalDeviceMemoryProperties m_memory_properties{};
 
-    struct OptionalFeatures
-    {
-        bool ray_tracing = false;
-        bool sparse_buffers = false;
-        bool sparse_images = false;
-    };
     OptionalFeatures m_optional_features{};
 
     struct DeviceRequirements

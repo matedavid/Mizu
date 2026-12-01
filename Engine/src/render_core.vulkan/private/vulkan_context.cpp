@@ -18,6 +18,9 @@ PFN_vkCreateRayTracingPipelinesKHR vkCreateRayTracingPipelinesKHR;
 PFN_vkGetRayTracingShaderGroupHandlesKHR vkGetRayTracingShaderGroupHandlesKHR;
 PFN_vkCmdTraceRaysKHR vkCmdTraceRaysKHR;
 
+PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT vkGetPhysicalDeviceCalibrateableTimeDomainsEXT;
+PFN_vkGetCalibratedTimestampsEXT vkGetCalibratedTimestampsEXT;
+
 void initialize_rtx(VkDevice device, VkPhysicalDevice physical_device)
 {
     vkGetBufferDeviceAddressKHR =
@@ -52,6 +55,15 @@ void initialize_rtx(VkDevice device, VkPhysicalDevice physical_device)
     vkGetPhysicalDeviceProperties2(physical_device, &properties2);
 
     VulkanContext.rtx_properties = rtx_properties;
+}
+
+void initialize_calibrated_timestamps(VkInstance instance, VkDevice device)
+{
+    vkGetPhysicalDeviceCalibrateableTimeDomainsEXT =
+        (PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT)vkGetInstanceProcAddr(
+            instance, "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT");
+    vkGetCalibratedTimestampsEXT =
+        (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(device, "vkGetCalibratedTimestampsEXT");
 }
 
 VkDeviceAddress get_device_address(VkBuffer buffer)
