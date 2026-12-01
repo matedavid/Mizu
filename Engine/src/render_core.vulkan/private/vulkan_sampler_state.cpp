@@ -22,8 +22,8 @@ VulkanSamplerState::VulkanSamplerState(SamplerStateDescription options)
     sampler_create_info.maxAnisotropy = 0.0f;
     sampler_create_info.compareEnable = VK_FALSE;
     sampler_create_info.compareOp = VK_COMPARE_OP_ALWAYS;
-    sampler_create_info.minLod = 0.0f;
-    sampler_create_info.maxLod = 1.0f;
+    sampler_create_info.minLod = options.min_lod;
+    sampler_create_info.maxLod = options.max_lod;
     sampler_create_info.borderColor = get_vulkan_border_color(options.border_color);
     sampler_create_info.unnormalizedCoordinates = VK_FALSE;
 

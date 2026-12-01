@@ -21,8 +21,8 @@ Dx12SamplerState::Dx12SamplerState(SamplerStateDescription options) : m_options(
     sampler_desc.BorderColor[1] = 0.0f;
     sampler_desc.BorderColor[2] = 0.0f;
     sampler_desc.BorderColor[3] = 0.0f;
-    sampler_desc.MinLOD = 0.0f;
-    sampler_desc.MaxLOD = 1.0f;
+    sampler_desc.MinLOD = options.min_lod;
+    sampler_desc.MaxLOD = options.max_lod;
 
     Dx12Context.device->handle()->CreateSampler(&sampler_desc, m_handle);
 }

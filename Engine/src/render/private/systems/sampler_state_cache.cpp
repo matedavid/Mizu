@@ -41,6 +41,8 @@ size_t SamplerStateCache::hash(const SamplerStateDescription& options) const
         options.address_mode_u,
         options.address_mode_v,
         options.address_mode_w,
+        options.min_lod,
+        options.max_lod,
         options.border_color);
 }
 

@@ -31,6 +31,8 @@ enum class BorderColor
     IntOpaqueWhite,
 };
 
+inline constexpr float SAMPLER_LOD_NO_CLAMP = 1000.0f;
+
 struct SamplerStateDescription
 {
     ImageFilter minification_filter = ImageFilter::Linear;
@@ -39,6 +41,9 @@ struct SamplerStateDescription
     ImageAddressMode address_mode_u = ImageAddressMode::Repeat;
     ImageAddressMode address_mode_v = ImageAddressMode::Repeat;
     ImageAddressMode address_mode_w = ImageAddressMode::Repeat;
+
+    float min_lod = 0.0f;
+    float max_lod = SAMPLER_LOD_NO_CLAMP;
 
     BorderColor border_color = BorderColor::FloatTransparentBlack;
 };
