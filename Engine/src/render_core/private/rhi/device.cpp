@@ -1,42 +1,18 @@
 #include "render_core/rhi/device.h"
 
-// TODO: we should abstract this into a platform layer to correctly use the LoadLibraryA on a platform basis
-#if MIZU_PLATFORM_WINDOWS
-
-#include <windows.h>
-
-// Undefine near and far macro definitions from Windows
-#undef near
-#undef far
-
-#define LIBRARY_HANDLE HMODULE
-#define LOAD_LIBRARY(_path) LoadLibraryA(_path)
-#define FREE_LIBRARY(_library) FreeLibrary(_library)
-#define GET_PROC_ADDRESS(_library, _func_name) GetProcAddress(_library, _func_name)
-
-#elif MIZU_PLATFORM_UNIX
-
-#include <dlfcn.h>
-
-#define LIBRARY_HANDLE void*
-#define LOAD_LIBRARY(_path) dlopen(_path, RTLD_NOW)
-#define FREE_LIBRARY(_library) dlclose(_library)
-#define GET_PROC_ADDRESS(_library, _func_name) dlsym(_library, _func_name)
-
-#endif
-
 #include "base/debug/assert.h"
+#include "base/platform/library.h"
 
 #include "render_core/allocators/gpu_block_allocator.h"
 
 namespace Mizu
 {
 
-static LIBRARY_HANDLE s_library_handle = nullptr;
+static LibraryHandle s_library_handle{};
 
 Device* Device::create(const DeviceCreationDescription& desc)
 {
-    MIZU_ASSERT(s_library_handle == nullptr, "Device already created");
+    MIZU_ASSERT(!s_library_handle.is_valid(), "Device already created");
 
     const char* dll_path = nullptr;
 
@@ -60,12 +36,12 @@ Device* Device::create(const DeviceCreationDescription& desc)
 
     MIZU_VERIFY(dll_path != nullptr, "Did not select library path");
 
-    s_library_handle = LOAD_LIBRARY(dll_path);
-    MIZU_ASSERT(s_library_handle != nullptr, "Failed to load RenderCore library with path: {}", dll_path);
+    s_library_handle = load_library(dll_path);
+    MIZU_VERIFY(s_library_handle.is_valid(), "Failed to load RenderCore library with path: {}", dll_path);
 
-    create_rhi_device_func create_func = reinterpret_cast<create_rhi_device_func>(
-        reinterpret_cast<void*>(GET_PROC_ADDRESS(s_library_handle, "create_rhi_device")));
-    MIZU_ASSERT(create_func, "Failed to find create_rhi_device function on library with path: {}", dll_path);
+    create_rhi_device_func create_func =
+        get_proc_address<create_rhi_device_func>(s_library_handle, "create_rhi_device");
+    MIZU_VERIFY(create_func, "Failed to find create_rhi_device function on library with path: {}", dll_path);
 
     Device* device = create_func(desc);
     MIZU_ASSERT(device != nullptr, "Failed to create Rhi Device");
@@ -79,10 +55,10 @@ Device* Device::create(const DeviceCreationDescription& desc)
 
 void Device::free()
 {
-    if (s_library_handle)
+    if (s_library_handle.is_valid())
     {
-        FREE_LIBRARY(s_library_handle);
-        s_library_handle = nullptr;
+        free_library(s_library_handle);
+        s_library_handle = {};
     }
 }
 
