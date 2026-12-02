@@ -7,6 +7,7 @@
 
 #include "asset/asset_handle.h"
 
+#include "registries/render_view_registry.h"
 #include "streaming/staging_pool.h"
 
 namespace Mizu
@@ -16,7 +17,6 @@ class CommandBuffer;
 class FrameLinearAllocator;
 class RenderGraphBuilder;
 class RenderGraphPassBuilder;
-struct RenderViewRegistryEntry;
 struct StreamingSettings;
 
 struct StreamingFrameData
