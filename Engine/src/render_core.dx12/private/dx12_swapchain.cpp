@@ -84,10 +84,8 @@ void Dx12Swapchain::present(const SyncPoint& rendering_done)
 
     Dx12Context.device->get_native_queue(CommandBufferType::Graphics).wait(rendering_done);
 
-    // DXGI has no direct Mailbox equivalent, but the flip model already discards superseded frames when there are 3 or
-    // more buffers, so both Fifo and Mailbox wait for vblank.
-    const UINT sync_interval = m_description.present_mode == PresentMode::Immediate ? 0 : 1;
-    const UINT present_flags = (m_allow_tearing && sync_interval == 0) ? DXGI_PRESENT_ALLOW_TEARING : 0;
+    const UINT sync_interval = m_description.present_mode == PresentMode::Fifo ? 1 : 0;
+    const UINT present_flags = m_allow_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0;
 
     DX12_CHECK(m_swapchain->Present(sync_interval, present_flags));
 }
@@ -111,12 +109,12 @@ void Dx12Swapchain::create_swapchain()
     swapchain_desc.SampleDesc = DXGI_SAMPLE_DESC{.Count = 1, .Quality = 0};
     swapchain_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     swapchain_desc.BufferCount = m_num_images;
-    swapchain_desc.Scaling = DXGI_SCALING_NONE;
+    swapchain_desc.Scaling = DXGI_SCALING_STRETCH;
     swapchain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     swapchain_desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 
     m_allow_tearing = m_description.present_mode == PresentMode::Immediate && is_tearing_supported();
-    swapchain_desc.Flags = m_allow_tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    swapchain_desc.Flags = get_swapchain_flags();
 
     IDXGISwapChain1* swapchain1;
     DX12_CHECK(Dx12Context.factory->CreateSwapChainForHwnd(
@@ -156,13 +154,14 @@ void Dx12Swapchain::retrieve_swapchain_images()
 void Dx12Swapchain::recreate()
 {
     Dx12Context.device->wait_idle();
-    cleanup();
+    release_swapchain_images();
 
-    create_swapchain();
+    DX12_CHECK(m_swapchain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, get_swapchain_flags()));
+
     retrieve_swapchain_images();
 }
 
-void Dx12Swapchain::cleanup()
+void Dx12Swapchain::release_swapchain_images()
 {
     for (const auto& image : m_images)
     {
@@ -170,8 +169,17 @@ void Dx12Swapchain::cleanup()
         image->handle()->Release();
     }
     m_images.clear();
+}
 
+void Dx12Swapchain::cleanup()
+{
+    release_swapchain_images();
     m_swapchain->Release();
+}
+
+uint32_t Dx12Swapchain::get_swapchain_flags() const
+{
+    return m_allow_tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 }
 
 } // namespace Mizu::Dx12

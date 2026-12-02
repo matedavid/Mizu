@@ -35,12 +35,15 @@ class Dx12Swapchain : public Swapchain
 
     void create_swapchain();
     void retrieve_swapchain_images();
+    void release_swapchain_images();
 
     static uint32_t select_num_images(const SwapchainDescription& desc);
     static bool is_tearing_supported();
 
     void recreate();
     void cleanup();
+
+    uint32_t get_swapchain_flags() const;
 };
 
 } // namespace Mizu::Dx12
