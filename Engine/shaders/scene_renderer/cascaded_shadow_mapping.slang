@@ -10,10 +10,16 @@
 struct VertexOutput
 {
     float4 position : SV_Position;
-    float4 ndc_position : POSITION1;
     float3 normal : NORMAL;
     float2 tex_coord : TEXCOORD0;
     float4 tangent : TEXCOORD1;
+
+    // TODO: Use a float4 : SV_ClipDistance0 once slang supports vector clip distances
+    // https://github.com/shader-slang/slang/issues/13931
+    float clip_distance_left : SV_ClipDistance0;
+    float clip_distance_right : SV_ClipDistance1;
+    float clip_distance_bottom : SV_ClipDistance2;
+    float clip_distance_top : SV_ClipDistance3;
 };
 
 MIZU_VK_BINDING_SRV(0, 0)
@@ -80,31 +86,19 @@ VertexOutput vs_main(VertexInput input, uint32_t instance_id: SV_InstanceID MIZU
     float4 pos = mul(light_matrix, mul(transform, float4(input.position, 1.0f)));
     pos /= pos.w;
 
-    float4 ndc_position = pos;
+    VertexOutput output;
+    output.clip_distance_left = 1.0f + pos.x;
+    output.clip_distance_right = 1.0f - pos.x;
+    output.clip_distance_bottom = 1.0f + pos.y;
+    output.clip_distance_top = 1.0f - pos.y;
 
     pos.x = transform_to_position(pos.x, cascade_idx, num_cascades);
     pos.y = transform_to_position(pos.y, light_idx, num_lights);
 
-    VertexOutput output;
     output.position = pos;
-    output.ndc_position = ndc_position;
     output.normal = input.normal;
     output.tex_coord = input.tex_coord;
     output.tangent = input.tangent;
 
     return output;
-}
-
-//
-// Fragment
-//
-
-[shader("fragment")]
-void fs_main(VertexOutput input)
-{
-    if (input.ndc_position.x < -1.0f || input.ndc_position.x > 1.0f || input.ndc_position.y < -1.0f
-        || input.ndc_position.y > 1.0f)
-    {
-        discard;
-    }
 }

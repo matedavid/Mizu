@@ -21,7 +21,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 #
 
 # slang
-set(SLANG_VERSION 2025.19.1)
+set(SLANG_VERSION 2026.23)
 
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
     set(arch "x86_64")

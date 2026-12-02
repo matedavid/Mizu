@@ -19,7 +19,7 @@ namespace Mizu
 class CascadedShadowMappingRasterPass : public FixedShaderRasterPass
 {
   public:
-    CascadedShadowMappingRasterPass() : FixedShaderRasterPass(CascadedShadowMappingVS{}, CascadedShadowMappingFS{}) {}
+    CascadedShadowMappingRasterPass() : FixedShaderRasterPass(CascadedShadowMappingVS{}) {}
 
     std::string_view name() const override { return "CascadedShadowMapping"; }
 };

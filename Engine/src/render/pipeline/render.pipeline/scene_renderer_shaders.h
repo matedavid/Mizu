@@ -12,12 +12,6 @@ class DepthPrepassShaderVS : public ShaderDeclaration
     IMPLEMENT_SHADER_DECLARATION("engine:scene_renderer/depth_prepass.slang", ShaderType::Vertex, "vs_main");
 };
 
-class DepthPrepassShaderFS : public ShaderDeclaration
-{
-  public:
-    IMPLEMENT_SHADER_DECLARATION("engine:scene_renderer/depth_prepass.slang", ShaderType::Fragment, "fs_main");
-};
-
 class PbrOpaqueMaterialShaderVS : public ShaderDeclaration
 {
   public:
@@ -88,15 +82,6 @@ class CascadedShadowMappingVS : public ShaderDeclaration
 {
   public:
     IMPLEMENT_SHADER_DECLARATION("engine:scene_renderer/cascaded_shadow_mapping.slang", ShaderType::Vertex, "vs_main");
-};
-
-class CascadedShadowMappingFS : public ShaderDeclaration
-{
-  public:
-    IMPLEMENT_SHADER_DECLARATION(
-        "engine:scene_renderer/cascaded_shadow_mapping.slang",
-        ShaderType::Fragment,
-        "fs_main");
 };
 
 } // namespace Mizu

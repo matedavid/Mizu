@@ -14,7 +14,7 @@ namespace Mizu
 class DepthPrepassRasterPass : public FixedShaderRasterPass
 {
   public:
-    DepthPrepassRasterPass() : FixedShaderRasterPass(DepthPrepassShaderVS{}, DepthPrepassShaderFS{}) {}
+    DepthPrepassRasterPass() : FixedShaderRasterPass(DepthPrepassShaderVS{}) {}
 
     std::string_view name() const override { return "DepthPrepass"; }
 };

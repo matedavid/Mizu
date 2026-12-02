@@ -53,10 +53,3 @@ VertexOutput vs_main(VertexInput input, uint32_t instance_id: SV_InstanceID MIZU
 
     return output;
 }
-
-//
-// Fragment
-//
-
-[shader("fragment")]
-void fs_main(VertexOutput input) {}

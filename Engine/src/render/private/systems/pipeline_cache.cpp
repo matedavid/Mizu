@@ -321,15 +321,25 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
         return cached;
     }
 
-    const ShaderReflection* vertex_reflection = get_shader_reflection(vertex);
-    const ShaderReflection* fragment_reflection = get_shader_reflection(fragment);
+    const bool has_fragment = fragment.is_valid();
 
-    if (vertex_reflection == nullptr || fragment_reflection == nullptr)
+    const ShaderReflection* vertex_reflection = get_shader_reflection(vertex);
+    if (vertex_reflection == nullptr)
     {
         return nullptr;
     }
 
-    inplace_vector<ShaderInputOutput, MAX_VERTEX_INPUTS> vertex_inputs;
+    const ShaderReflection* fragment_reflection = nullptr;
+    if (has_fragment)
+    {
+        fragment_reflection = get_shader_reflection(fragment);
+        if (fragment_reflection == nullptr)
+        {
+            return nullptr;
+        }
+    }
+
+    inplace_vector<ShaderInputOutput, MAX_VERTEX_INPUTS> vertex_inputs{};
     for (const ShaderInputOutput& input : vertex_reflection->get_inputs())
     {
         vertex_inputs.push_back(input);
@@ -337,11 +347,14 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
 
     PipelineLayoutBuilder builder{};
     builder.add(*vertex_reflection, ShaderType::Vertex);
-    builder.add(*fragment_reflection, ShaderType::Fragment);
+    if (has_fragment)
+    {
+        builder.add(*fragment_reflection, ShaderType::Fragment);
+    }
 
     GraphicsPipelineDescription desc{};
     desc.vertex_shader = get_shader(vertex);
-    desc.fragment_shader = get_shader(fragment);
+    desc.fragment_shader = has_fragment ? get_shader(fragment) : nullptr;
     desc.rasterization = raster;
     desc.depth_stencil = depth_stencil;
     desc.color_blend = color_blend;
@@ -351,7 +364,8 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
 
     MIZU_ASSERT(desc.vertex_shader->get_type() == ShaderType::Vertex, "Vertex shader must be ShaderType::Vertex");
     MIZU_ASSERT(
-        desc.fragment_shader->get_type() == ShaderType::Fragment, "Fragment shader must be ShaderType::Fragment");
+        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        "Fragment shader must be ShaderType::Fragment");
 
     return cache.insert(pipeline_hash, g_render_device->create_pipeline(desc));
 }

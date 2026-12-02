@@ -173,28 +173,30 @@ static VkLogicOp get_logic_operation(ColorBlendState::LogicOperation operation)
 
 VulkanPipeline::VulkanPipeline(const GraphicsPipelineDescription& desc) : m_pipeline_type(PipelineType::Graphics)
 {
+    // Shaders
     MIZU_ASSERT(
         desc.vertex_shader != nullptr && desc.vertex_shader->get_type() == ShaderType::Vertex,
         "No vertex shader provided in GraphicsPipeline");
     MIZU_ASSERT(
-        desc.fragment_shader != nullptr && desc.fragment_shader->get_type() == ShaderType::Fragment,
-        "No fragment shader provided in GraphicsPipeline");
+        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        "Fragment shader provided in GraphicsPipeline is not of type Fragment");
 
-    // Shaders
+    inplace_vector<VkPipelineShaderStageCreateInfo, 2> shader_stages{};
+
     const VulkanShader& native_vertex_shader = static_cast<const VulkanShader&>(*desc.vertex_shader);
-    const VulkanShader& native_fragment_shader = static_cast<const VulkanShader&>(*desc.fragment_shader);
+    shader_stages.push_back(native_vertex_shader.get_stage_create_info());
 
-    std::array<VkPipelineShaderStageCreateInfo, 2> shader_stages = {
-        native_vertex_shader.get_stage_create_info(),
-        native_fragment_shader.get_stage_create_info(),
-    };
+    if (desc.fragment_shader != nullptr)
+    {
+        const VulkanShader& native_fragment_shader = static_cast<const VulkanShader&>(*desc.fragment_shader);
+        shader_stages.push_back(native_fragment_shader.get_stage_create_info());
+    }
 
     // Pipeline layout
     m_pipeline_layout = VulkanContext.pipeline_layout_cache->get(desc.layout);
     get_push_constant_info_if_exists(desc.layout);
 
     // Vertex input
-
     m_has_vertex_input = !desc.vertex_inputs.empty();
 
     VkVertexInputBindingDescription binding_description{};
@@ -362,7 +364,6 @@ VulkanPipeline::VulkanPipeline(const GraphicsPipelineDescription& desc) : m_pipe
     dynamic_state.pDynamicStates = dynamic_state_vals.data();
 
     // Framebuffer
-
     inplace_vector<VkFormat, MAX_FRAMEBUFFER_COLOR_ATTACHMENTS> color_attachment_formats;
     VkFormat depth_format = VK_FORMAT_UNDEFINED;
 

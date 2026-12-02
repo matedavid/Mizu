@@ -56,7 +56,12 @@ struct VSOutput
     float4 color : COLOR0;
     nointerpolation uint32_t bindless_slot : TEXCOORD1;
 
-    float4 clip_distance : SV_ClipDistance0;
+    // TODO: Use a float4 : SV_ClipDistance0 once slang supports vector clip distances
+    // https://github.com/shader-slang/slang/issues/13931
+    float clip_distance_min_x : SV_ClipDistance0;
+    float clip_distance_min_y : SV_ClipDistance1;
+    float clip_distance_max_x : SV_ClipDistance2;
+    float clip_distance_max_y : SV_ClipDistance3;
 };
 
 [shader("vertex")]
@@ -73,7 +78,10 @@ VSOutput vs_main(uint32_t vertex_id: SV_VertexID MIZU_DRAW_INDEX_PARAM)
     output.uv = vertex.uv;
     output.color = unpackUnorm4x8ToFloat(vertex.color);
     output.bindless_slot = draw_data.bindless_slot;
-    output.clip_distance = float4(vertex.position - draw_data.clip_min, draw_data.clip_max - vertex.position);
+    output.clip_distance_min_x = vertex.position.x - draw_data.clip_min.x;
+    output.clip_distance_min_y = vertex.position.y - draw_data.clip_min.y;
+    output.clip_distance_max_x = draw_data.clip_max.x - vertex.position.x;
+    output.clip_distance_max_y = draw_data.clip_max.y - vertex.position.y;
 
     return output;
 }

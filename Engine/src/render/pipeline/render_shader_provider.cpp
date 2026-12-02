@@ -27,7 +27,6 @@ class RenderShaderProvider : public IShaderProvider
     void register_scene_renderer_shaders(ShaderRegistry& registry) const
     {
         registry.register_shader<DepthPrepassShaderVS>();
-        registry.register_shader<DepthPrepassShaderFS>();
 
         registry.register_shader<PbrOpaqueMaterialShaderVS>();
         registry.register_shader<PbrOpaqueMaterialShaderFS>();
@@ -39,7 +38,6 @@ class RenderShaderProvider : public IShaderProvider
         registry.register_shader<TonemappingFS>();
 
         registry.register_shader<CascadedShadowMappingVS>();
-        registry.register_shader<CascadedShadowMappingFS>();
     }
 };
 

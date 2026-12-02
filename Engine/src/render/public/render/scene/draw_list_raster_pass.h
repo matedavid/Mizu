@@ -38,27 +38,36 @@ class DrawListRasterPass
 class FixedShaderRasterPass : public DrawListRasterPass
 {
   public:
-    FixedShaderRasterPass(const ShaderDeclaration& vertex, const ShaderDeclaration& fragment)
+    explicit FixedShaderRasterPass(const ShaderDeclaration& vertex) : FixedShaderRasterPass(vertex.get_instance()) {}
+
+    explicit FixedShaderRasterPass(ShaderInstance vertex)
+        : FixedShaderRasterPass(get_shader_declaration_asset_handle(vertex))
+    {
+    }
+
+    explicit FixedShaderRasterPass(ShaderAssetHandle vertex) : m_shaders(RasterShaders{std::move(vertex), {}}) {}
+
+    explicit FixedShaderRasterPass(const ShaderDeclaration& vertex, const ShaderDeclaration& fragment)
         : FixedShaderRasterPass(vertex.get_instance(), fragment.get_instance())
     {
     }
 
-    FixedShaderRasterPass(ShaderInstance vertex, ShaderInstance fragment)
+    explicit FixedShaderRasterPass(ShaderInstance vertex, ShaderInstance fragment)
         : FixedShaderRasterPass(
               get_shader_declaration_asset_handle(vertex),
               get_shader_declaration_asset_handle(fragment))
     {
     }
 
-    FixedShaderRasterPass(ShaderAssetHandle vertex, ShaderAssetHandle fragment)
+    explicit FixedShaderRasterPass(ShaderAssetHandle vertex, ShaderAssetHandle fragment)
         : m_shaders(RasterShaders{std::move(vertex), std::move(fragment)})
     {
     }
 
-    std::optional<RasterShaders> select(const DrawClassDesc&) const override { return m_shaders; }
+    std::optional<RasterShaders> select(const DrawClassDesc& /*draw_class*/) const override { return m_shaders; }
 
   private:
-    RasterShaders m_shaders;
+    RasterShaders m_shaders{};
 };
 
 class MaterialShaderRasterPass : public DrawListRasterPass

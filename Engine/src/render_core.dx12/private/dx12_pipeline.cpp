@@ -173,16 +173,24 @@ static D3D12_LOGIC_OP get_logic_operation(ColorBlendState::LogicOperation operat
 Dx12Pipeline::Dx12Pipeline(const GraphicsPipelineDescription& desc) : m_pipeline_type(PipelineType::Graphics)
 {
     // Shaders
-
     MIZU_ASSERT(
         desc.vertex_shader != nullptr && desc.vertex_shader->get_type() == ShaderType::Vertex,
         "No vertex shader provided in GraphicsPipeline");
     MIZU_ASSERT(
-        desc.fragment_shader != nullptr && desc.fragment_shader->get_type() == ShaderType::Fragment,
-        "No fragment shader provided in GraphicsPipeline");
+        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        "Fragment shader provided in GraphicsPipeline is not of type Fragment");
+
+    D3D12_SHADER_BYTECODE vertex_bytecode{};
+    D3D12_SHADER_BYTECODE fragment_bytecode{};
 
     const Dx12Shader& native_vertex_shader = static_cast<const Dx12Shader&>(*desc.vertex_shader);
-    const Dx12Shader& native_fragment_shader = static_cast<const Dx12Shader&>(*desc.fragment_shader);
+    vertex_bytecode = native_vertex_shader.get_shader_bytecode();
+
+    if (desc.fragment_shader != nullptr)
+    {
+        const Dx12Shader& native_fragment_shader = static_cast<const Dx12Shader&>(*desc.fragment_shader);
+        fragment_bytecode = native_fragment_shader.get_shader_bytecode();
+    }
 
     // Root signature
     m_root_signature = Dx12Context.pipeline_layout_cache->get(desc.layout);
@@ -348,8 +356,8 @@ Dx12Pipeline::Dx12Pipeline(const GraphicsPipelineDescription& desc) : m_pipeline
     //
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc{};
-    pso_desc.VS = native_vertex_shader.get_shader_bytecode();
-    pso_desc.PS = native_fragment_shader.get_shader_bytecode();
+    pso_desc.VS = vertex_bytecode;
+    pso_desc.PS = fragment_bytecode;
     pso_desc.pRootSignature = m_root_signature;
     pso_desc.InputLayout = {input_layout.data(), static_cast<uint32_t>(input_layout.size())};
     pso_desc.RasterizerState = rasterizer_state;
