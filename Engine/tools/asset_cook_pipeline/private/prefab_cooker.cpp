@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "base/debug/assert.h"
+#include "base/debug/profiling.h"
 
 namespace Mizu
 {
@@ -15,6 +16,8 @@ bool PrefabCooker::should_cook(const CookRequest&, const TimestampDb&) const
 
 void PrefabCooker::cook(const CookRequest& request, const CookContext& context, std::vector<SinkRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const PrefabCookPayload* payload = request.payload.get_if<PrefabCookPayload>();
     if (payload == nullptr)
     {

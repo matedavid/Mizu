@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/debug/assert.h"
+#include "base/debug/profiling.h"
 #include "base/utils/hash.h"
 
 #include "material_cooker.h"
@@ -47,6 +48,8 @@ static std::string get_subasset_virtual_path(
 
 void AssimpImporter::import(const ImportRequest& request, const CookContext& context, std::vector<CookRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     constexpr uint32_t ASSIMP_IMPORT_FLAGS = aiProcess_Triangulate | aiProcess_CalcTangentSpace
                                              | aiProcess_OptimizeMeshes | aiProcess_OptimizeGraph
                                              | (uint32_t)aiProcess_GenBoundingBoxes;

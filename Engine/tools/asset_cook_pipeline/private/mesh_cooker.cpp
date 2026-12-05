@@ -11,6 +11,7 @@
 #include "asset/asset_metadata.h"
 #include "base/containers/inplace_vector.h"
 #include "base/debug/assert.h"
+#include "base/debug/profiling.h"
 #include "base/math/shapes.h"
 
 namespace Mizu
@@ -329,6 +330,8 @@ bool MeshCooker::should_cook(const CookRequest&, const TimestampDb&) const
 
 void MeshCooker::cook(const CookRequest& request, const CookContext& context, std::vector<SinkRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const MeshCookPayload* payload = request.payload.get_if<MeshCookPayload>();
     if (payload == nullptr)
     {

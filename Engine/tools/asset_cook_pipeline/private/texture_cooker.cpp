@@ -5,6 +5,7 @@
 
 #include "asset/asset.h"
 #include "base/debug/assert.h"
+#include "base/debug/profiling.h"
 #include "render_core/rhi/image_resource.h"
 
 namespace Mizu
@@ -40,6 +41,8 @@ void TextureImporter::import(
     const CookContext& context,
     std::vector<CookRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     MIZU_ASSERT(std::filesystem::exists(request.path), "Texture path '{}' does not exist", request.path.string());
 
     const std::string str_path = request.path.string();
@@ -148,6 +151,8 @@ bool TextureCooker::should_cook(const CookRequest&, const TimestampDb&) const
 
 void TextureCooker::cook(const CookRequest& request, const CookContext& context, std::vector<SinkRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const TextureCookPayload* payload = request.payload.get_if<TextureCookPayload>();
     if (payload == nullptr)
     {

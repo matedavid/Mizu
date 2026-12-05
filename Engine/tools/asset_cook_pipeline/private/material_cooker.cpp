@@ -4,6 +4,7 @@
 
 #include "asset/asset_metadata.h"
 #include "asset/builtin_assets.h"
+#include "base/debug/profiling.h"
 #include "render.pipeline/scene_renderer_shaders.h"
 #include "shader/shader_asset.h"
 
@@ -20,6 +21,8 @@ bool MaterialCooker::should_cook(const CookRequest&, const TimestampDb&) const
 
 void MaterialCooker::cook(const CookRequest& request, const CookContext& context, std::vector<SinkRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const MaterialCookPayload* payload = request.payload.get_if<MaterialCookPayload>();
     if (payload == nullptr)
     {

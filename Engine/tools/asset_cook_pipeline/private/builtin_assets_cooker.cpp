@@ -1,6 +1,7 @@
 #include "builtin_assets_cooker.h"
 
 #include "asset/builtin_assets.h"
+#include "base/debug/profiling.h"
 
 #include "texture_cooker.h"
 
@@ -164,6 +165,8 @@ void BuiltinTextureImporter::import(
     const CookContext& context,
     std::vector<CookRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const BuiltinTexturePayload* payload = request.payload.get_if<BuiltinTexturePayload>();
     if (payload == nullptr)
     {

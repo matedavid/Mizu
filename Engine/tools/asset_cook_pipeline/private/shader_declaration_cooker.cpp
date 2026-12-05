@@ -4,6 +4,7 @@
 
 #include "asset/asset_metadata.h"
 #include "base/debug/assert.h"
+#include "base/debug/profiling.h"
 #include "base/io/filesystem.h"
 #include "base/utils/hash.h"
 #include "shader/shader_asset.h"
@@ -168,6 +169,8 @@ void ShaderDeclarationImporter::import(
     const CookContext&,
     std::vector<CookRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const ShaderDeclarationImportPayload* payload = request.payload.get_if<ShaderDeclarationImportPayload>();
     if (payload == nullptr)
     {
@@ -287,6 +290,8 @@ void ShaderDeclarationCooker::cook(
     const CookContext& context,
     std::vector<SinkRequest>& outputs)
 {
+    MIZU_PROFILE_SCOPED;
+
     const ShaderDeclarationCookPayload* payload = request.payload.get_if<ShaderDeclarationCookPayload>();
     if (payload == nullptr)
     {
