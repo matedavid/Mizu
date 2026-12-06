@@ -272,14 +272,14 @@ void ShaderDeclarationCooker::cook(
 
     ShaderCompiler compiler{shader_compiler_desc};
 
-    record_timestamps(*payload, content, request.virtual_path, compiler, context.timestamp_db);
-
     const ShaderCompilerResult result = compiler.compile(path, content, payload->entry_point, payload->shader_type);
     if (!result.success)
     {
-        MIZU_LOG_ERROR("[ShaderCompiler]:\n{}", result.diagnostics);
+        context.reporter.error("Failed to compile shader '{}':\n{}", request.virtual_path, result.diagnostics);
         return;
     }
+
+    record_timestamps(*payload, content, request.virtual_path, compiler, context.timestamp_db);
 
     if (!result.diagnostics.empty())
     {
