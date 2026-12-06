@@ -144,6 +144,34 @@ static SlangProfileID get_target_profile(ShaderBytecodeTarget target, slang::IGl
     }
 }
 
+static constexpr std::array SPIRV_CAPABILITIES = {
+    "SPV_KHR_non_semantic_info",
+    "SPV_GOOGLE_user_type",
+    "spvDerivativeControl",
+    "spvImageQuery",
+    "spvImageGatherExtended",
+    "spvSparseResidency",
+    "spvMinLod",
+    "spvFragmentFullyCoveredEXT",
+};
+
+static std::array<slang::CompilerOptionEntry, SPIRV_CAPABILITIES.size()> get_spirv_capability_options(
+    slang::IGlobalSession& session)
+{
+    std::array<slang::CompilerOptionEntry, SPIRV_CAPABILITIES.size()> options{};
+    for (size_t i = 0; i < SPIRV_CAPABILITIES.size(); ++i)
+    {
+        const SlangCapabilityID capability = session.findCapability(SPIRV_CAPABILITIES[i]);
+        MIZU_ASSERT(capability != SLANG_CAPABILITY_UNKNOWN, "Unknown slang capability: {}", SPIRV_CAPABILITIES[i]);
+
+        options[i].name = slang::CompilerOptionName::Capability;
+        options[i].value.kind = slang::CompilerOptionValueKind::Int;
+        options[i].value.intValue0 = capability;
+    }
+
+    return options;
+}
+
 [[maybe_unused]] static SlangStage mizu_shader_type_to_slang_stage(ShaderType type)
 {
     switch (type)
@@ -329,6 +357,8 @@ void ShaderCompiler::create_session()
         return;
     }
 
+    const auto spirv_capability_options = get_spirv_capability_options(*m_global_session);
+
     // Need to define all of the targets because of reflection stuff requires it.
     std::array targets = {
         slang::TargetDesc{
@@ -339,6 +369,8 @@ void ShaderCompiler::create_session()
 
             .format = get_slang_target(ShaderBytecodeTarget::Spirv),
             .profile = get_target_profile(ShaderBytecodeTarget::Spirv, *m_global_session),
+            .compilerOptionEntries = spirv_capability_options.data(),
+            .compilerOptionEntryCount = static_cast<uint32_t>(spirv_capability_options.size()),
         },
     };
 

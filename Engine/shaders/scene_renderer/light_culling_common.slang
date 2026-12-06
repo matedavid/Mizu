@@ -30,13 +30,13 @@ uint16_t encode_tile_visible_light(LIGHT_TYPE type, uint16_t index)
     // [     2       ..       14  ] = 16 bits
     // [ light_type         index ]
 
-    return (type << 14) | (index & 0x3FFF);
+    return (uint16_t)((type << 14) | (index & 0x3FFF));
 }
 
 void decode_tile_visible_light(uint16_t value, out LIGHT_TYPE type, out uint16_t index)
 {
     type = (LIGHT_TYPE)(value >> 14);
-    index = value & 0x3FFF;
+    index = (uint16_t)(value & 0x3FFF);
 }
 
 #endif

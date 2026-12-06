@@ -71,6 +71,10 @@ VertexOutput vs_main(VertexInput input, uint32_t instance_id: SV_InstanceID MIZU
 // Fragment
 //
 
+#ifndef HAS_NORMAL_MAP
+#define HAS_NORMAL_MAP 0
+#endif
+
 MIZU_VK_BINDING_SRV(0, 1)
 StructuredBuffer<uint32_t> g_material_buffer : register(t0, space1);
 
