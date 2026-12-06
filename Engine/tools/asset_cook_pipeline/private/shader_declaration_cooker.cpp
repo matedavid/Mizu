@@ -6,34 +6,13 @@
 #include "base/debug/assert.h"
 #include "base/debug/profiling.h"
 #include "base/io/filesystem.h"
+#include "base/platform/platform.h"
 #include "base/utils/hash.h"
 #include "shader/shader_asset.h"
 #include "shader/shader_compiler.h"
 
 namespace Mizu
 {
-
-static std::string_view get_shader_define_for_target_bytecode(ShaderBytecodeTarget target)
-{
-    switch (target)
-    {
-    case ShaderBytecodeTarget::Dxil:
-        return "MIZU_TARGET_DXIL";
-    case ShaderBytecodeTarget::Spirv:
-        return "MIZU_TARGET_SPIRV";
-    }
-}
-
-static std::string_view get_shader_define_for_platform(Platform platform)
-{
-    switch (platform)
-    {
-    case Platform::Windows:
-        return "MIZU_PLATFORM_WINDOWS";
-    case Platform::Linux:
-        return "MIZU_PLATFORM_LINUX";
-    }
-}
 
 static std::optional<AssetMount> get_shader_declaration_asset_mount(
     std::string_view virtual_path,
@@ -178,40 +157,22 @@ void ShaderDeclarationImporter::import(
         return;
     }
 
-    ShaderCompilationTarget compilation_target{};
-#if MIZU_PLATFORM_WINDOWS
-    compilation_target.platform = Platform::Windows;
-#elif MIZU_PLATFORM_UNIX
-    compilation_target.platform = Platform::Linux;
-#else
-#error Unspecified platform
-#endif
-
-    meta::enum_array<ShaderBytecodeTarget, bool> enabled_bytecode_targets{};
-#if MIZU_RENDER_CORE_DX12_ENABLED
-    enabled_bytecode_targets[ShaderBytecodeTarget::Dxil] = true;
-#endif
-#if MIZU_RENDER_CORE_VULKAN_ENABLED
-    enabled_bytecode_targets[ShaderBytecodeTarget::Spirv] = true;
-#endif
-
     const ShaderDeclarationMetadata& metadata = payload->metadata;
 
     std::vector<ShaderCompilationEnvironment> environments{};
     metadata.generate_all_permutation_combinations_func(environments);
 
-    for (const ShaderBytecodeTarget target : meta::enum_traits<ShaderBytecodeTarget>::values)
+    for (const ShaderBytecodeTarget target : get_enabled_bytecode_targets())
     {
+        const ShaderCompilationTarget compilation_target{
+            .target = target,
+            .platform = get_current_platform(),
+        };
+
         for (ShaderCompilationEnvironment environment : environments)
         {
-            if (!enabled_bytecode_targets[target])
-                continue;
-
-            compilation_target.target = target;
             metadata.modify_compilation_environment_func(compilation_target, environment);
-
-            environment.set_define(get_shader_define_for_target_bytecode(compilation_target.target), 1);
-            environment.set_define(get_shader_define_for_platform(compilation_target.platform), 1);
+            set_target_defines(compilation_target, environment);
 
             const std::string permutation_virtual_path = get_shader_declaration_virtual_path(
                 metadata.virtual_path, metadata.entry_point, metadata.type, environment);

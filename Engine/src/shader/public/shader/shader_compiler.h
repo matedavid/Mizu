@@ -10,6 +10,9 @@
 #include <slang-com-ptr.h>
 #include <slang.h>
 
+#include "base/containers/inplace_vector.h"
+#include "base/platform/platform.h"
+#include "base/reflection/enum_traits.h"
 #include "render_core/definitions/shader_types.h"
 
 #include "mizu_shader_module.h"
@@ -44,17 +47,18 @@ class MIZU_SHADER_API ShaderCompilationEnvironment
     friend struct ShaderPermutation;
 };
 
-enum class Platform
-{
-    Windows,
-    Linux,
-};
-
 struct ShaderCompilationTarget
 {
     ShaderBytecodeTarget target;
     Platform platform;
 };
+
+using ShaderBytecodeTargetsArray = inplace_vector<ShaderBytecodeTarget, meta::enum_count_v<ShaderBytecodeTarget>>;
+
+MIZU_SHADER_API ShaderBytecodeTargetsArray get_enabled_bytecode_targets();
+MIZU_SHADER_API void set_target_defines(
+    const ShaderCompilationTarget& target,
+    ShaderCompilationEnvironment& environment);
 
 struct ShaderCompilerDescription
 {

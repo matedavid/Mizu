@@ -74,6 +74,51 @@ void ShaderCompilationEnvironment::set_permutation_define(std::string_view defin
 }
 
 //
+// ShaderCompilationTarget
+//
+
+static std::string_view get_bytecode_target_define(ShaderBytecodeTarget target)
+{
+    switch (target)
+    {
+    case ShaderBytecodeTarget::Dxil:
+        return "MIZU_TARGET_DXIL";
+    case ShaderBytecodeTarget::Spirv:
+        return "MIZU_TARGET_SPIRV";
+    }
+}
+
+static std::string_view get_platform_define(Platform platform)
+{
+    switch (platform)
+    {
+    case Platform::Windows:
+        return "MIZU_PLATFORM_WINDOWS";
+    case Platform::Linux:
+        return "MIZU_PLATFORM_LINUX";
+    }
+}
+
+ShaderBytecodeTargetsArray get_enabled_bytecode_targets()
+{
+    ShaderBytecodeTargetsArray targets{};
+#if MIZU_RENDER_CORE_DX12_ENABLED
+    targets.push_back(ShaderBytecodeTarget::Dxil);
+#endif
+#if MIZU_RENDER_CORE_VULKAN_ENABLED
+    targets.push_back(ShaderBytecodeTarget::Spirv);
+#endif
+
+    return targets;
+}
+
+void set_target_defines(const ShaderCompilationTarget& target, ShaderCompilationEnvironment& environment)
+{
+    environment.set_define(get_bytecode_target_define(target.target), 1);
+    environment.set_define(get_platform_define(target.platform), 1);
+}
+
+//
 // ShaderCompiler
 //
 
