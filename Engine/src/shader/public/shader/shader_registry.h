@@ -12,6 +12,7 @@
 #include "render_core/rhi/shader.h"
 
 #include "mizu_shader_module.h"
+#include "shader/shader_declaration.h"
 
 namespace Mizu
 {
@@ -35,12 +36,18 @@ struct ShaderDeclarationMetadata
     void (*generate_all_permutation_combinations_func)(std::vector<ShaderCompilationEnvironment>&);
 };
 
-template <typename T>
-concept IsShaderDeclaration = requires {
-    { T::get_virtual_path() } -> std::same_as<std::string_view>;
-    { T::get_entry_point() } -> std::same_as<std::string_view>;
-    { T::get_type() } -> std::same_as<ShaderType>;
-};
+template <ShaderDeclarationType T>
+inline constexpr ShaderDeclarationMetadata create_shader_metadata()
+{
+    return ShaderDeclarationMetadata{
+        .virtual_path = T::get_virtual_path(),
+        .entry_point = T::get_entry_point(),
+        .type = T::get_type(),
+        .modify_compilation_environment_func = T::modify_compilation_environment,
+        .should_compile_permutation_func = T::should_compile_permutation,
+        .generate_all_permutation_combinations_func = T::Permutations::get_all_permutation_combinations,
+    };
+}
 
 class MIZU_SHADER_API ShaderMappingTable
 {
@@ -57,20 +64,10 @@ class MIZU_SHADER_API ShaderMappingTable
 class MIZU_SHADER_API ShaderRegistry
 {
   public:
-    template <typename T>
+    template <ShaderDeclarationType T>
     void register_shader()
     {
-        static_assert(IsShaderDeclaration<T>, "Template type is not a Shader Declaration");
-
-        register_shader(
-            ShaderDeclarationMetadata{
-                .virtual_path = T::get_virtual_path(),
-                .entry_point = T::get_entry_point(),
-                .type = T::get_type(),
-                .modify_compilation_environment_func = T::modify_compilation_environment,
-                .should_compile_permutation_func = T::should_compile_permutation,
-                .generate_all_permutation_combinations_func = T::Permutations::get_all_permutation_combinations,
-            });
+        register_shader(create_shader_metadata<T>());
     }
 
     void register_shader(const ShaderDeclarationMetadata& metadata);
@@ -82,8 +79,8 @@ class MIZU_SHADER_API ShaderRegistry
     const ShaderMappingTable& get_shader_mapping_table() const { return m_shader_mapping_table; }
 
   private:
-    std::vector<ShaderDeclarationMetadata> m_shader_metadata_list;
-    ShaderMappingTable m_shader_mapping_table;
+    std::vector<ShaderDeclarationMetadata> m_shader_metadata_list{};
+    ShaderMappingTable m_shader_mapping_table{};
 };
 
 class MIZU_SHADER_API IShaderProvider

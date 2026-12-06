@@ -56,6 +56,18 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 				IMPORTED_IMPLIB "${slang_SOURCE_DIR}/lib/slang.lib"
 				IMPORTED_LOCATION "${slang_SOURCE_DIR}/bin/slang.dll"
 		)
+
+		add_custom_command(
+			TARGET ${PROJECT_NAME} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				"${slang_SOURCE_DIR}/bin/slang.dll"
+				"${slang_SOURCE_DIR}/bin/slang-compiler.dll"
+				"${slang_SOURCE_DIR}/bin/slang-rt.dll"
+				"${slang_SOURCE_DIR}/bin/slang-glslang.dll"
+				"${slang_SOURCE_DIR}/bin/slang-glsl-module.dll"
+				"$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+			VERBATIM
+		)
 	else()
 		message(FATAL_ERROR "Sorry, Slang does not provide precompiled binaries for MSYS/MinGW")
 	endif()

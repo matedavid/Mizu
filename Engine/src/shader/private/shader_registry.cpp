@@ -51,7 +51,7 @@ void ShaderRegistry::register_shader(const ShaderDeclarationMetadata& metadata)
 
 std::span<const ShaderDeclarationMetadata> ShaderRegistry::get_shader_metadata_list() const
 {
-    return std::span(m_shader_metadata_list);
+    return m_shader_metadata_list;
 }
 
 void ShaderRegistry::add_shader_mapping(std::string source, std::string dest)

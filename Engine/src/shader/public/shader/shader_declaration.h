@@ -8,7 +8,6 @@
 
 #include "shader/shader_compiler.h"
 #include "shader/shader_permutation.h"
-#include "shader/shader_registry.h"
 
 namespace Mizu
 {
@@ -41,6 +40,13 @@ struct ShaderDeclarationDescription
     std::string_view virtual_path;
     std::string_view entry_point;
     ShaderType type;
+};
+
+template <typename T>
+concept ShaderDeclarationType = requires {
+    { T::get_virtual_path() } -> std::same_as<std::string_view>;
+    { T::get_entry_point() } -> std::same_as<std::string_view>;
+    { T::get_type() } -> std::same_as<ShaderType>;
 };
 
 class ShaderDeclaration
