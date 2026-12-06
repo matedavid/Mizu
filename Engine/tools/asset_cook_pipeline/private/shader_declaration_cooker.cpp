@@ -4,6 +4,7 @@
 
 #include "asset/asset_metadata.h"
 #include "base/debug/assert.h"
+#include "base/debug/logging.h"
 #include "base/debug/profiling.h"
 #include "base/io/filesystem.h"
 #include "base/platform/platform.h"
@@ -275,7 +276,15 @@ void ShaderDeclarationCooker::cook(
 
     const ShaderCompilerResult result = compiler.compile(path, content, payload->entry_point, payload->shader_type);
     if (!result.success)
+    {
+        MIZU_LOG_ERROR("[ShaderCompiler]:\n{}", result.diagnostics);
         return;
+    }
+
+    if (!result.diagnostics.empty())
+    {
+        MIZU_LOG_WARNING("[ShaderCompiler]:\n{}", result.diagnostics);
+    }
 
     ShaderAssetMetadata metadata{};
     metadata.shader_type = payload->shader_type;

@@ -73,6 +73,8 @@ struct ShaderCompilerResult
 
     std::vector<uint8_t> bytecode{};
     std::vector<uint8_t> reflection{};
+
+    std::string diagnostics{};
 };
 
 class MIZU_SHADER_API ShaderCompiler
@@ -101,7 +103,7 @@ class MIZU_SHADER_API ShaderCompiler
         std::string_view path,
         std::string_view content,
         Slang::ComPtr<slang::IBlob>& diagnostics) const;
-    bool check_error(SlangResult result, Slang::ComPtr<slang::IBlob> diagnostics) const;
+    static bool check_error(SlangResult result, Slang::ComPtr<slang::IBlob>& diagnostics, std::string& out_diagnostics);
 
     std::string get_reflection_info(
         const Slang::ComPtr<slang::IComponentType>& program,

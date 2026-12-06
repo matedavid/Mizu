@@ -167,28 +167,26 @@ static SlangProfileID get_target_profile(ShaderBytecodeTarget target, slang::IGl
     }
 }
 
-#define SLANG_CHECK_ERROR(slang_result, diagnostics) \
-    do                                               \
-    {                                                \
-        if (!check_error(slang_result, diagnostics)) \
-        {                                            \
-            return ShaderCompilerResult{             \
-                .success = false,                    \
-            };                                       \
-        }                                            \
+#define SLANG_CHECK_ERROR(slang_result, diagnostics_blob)                     \
+    do                                                                        \
+    {                                                                         \
+        if (!check_error(slang_result, diagnostics_blob, result.diagnostics)) \
+        {                                                                     \
+            return result;                                                    \
+        }                                                                     \
     } while (false)
 
-#define SLANG_CHECK_ERROR_PTR(pointer, diagnostics) \
-    SLANG_CHECK_ERROR(pointer == nullptr ? SLANG_FAIL : SLANG_OK, diagnostics);
+#define SLANG_CHECK_ERROR_PTR(pointer, diagnostics_blob) \
+    SLANG_CHECK_ERROR(pointer == nullptr ? SLANG_FAIL : SLANG_OK, diagnostics_blob);
 
 // TODO: REMOVE THIS
 #undef SLANG_CHECK
 
-#define SLANG_CHECK(expression)                  \
-    do                                           \
-    {                                            \
-        const SlangResult result = (expression); \
-        SLANG_CHECK_ERROR(result, diagnostics);  \
+#define SLANG_CHECK(expression)                        \
+    do                                                 \
+    {                                                  \
+        const SlangResult check_result = (expression); \
+        SLANG_CHECK_ERROR(check_result, diagnostics);  \
     } while (false)
 
 ShaderCompiler::ShaderCompiler(ShaderCompilerDescription desc) : m_desc(std::move(desc))
@@ -202,6 +200,8 @@ ShaderCompilerResult ShaderCompiler::compile(
     std::string_view entry_point,
     [[maybe_unused]] ShaderType type)
 {
+    ShaderCompilerResult result{};
+
     Slang::ComPtr<slang::IBlob> diagnostics;
 
     const Slang::ComPtr<slang::IModule> module = load_module(path, content, diagnostics);
@@ -269,7 +269,6 @@ ShaderCompilerResult ShaderCompiler::compile(
 
     MIZU_ASSERT(!reflection_info.empty(), "Failed to create reflection info");
 
-    ShaderCompilerResult result{};
     result.success = true;
 
     if (bytecode && bytecode->getBufferSize() > 0)
@@ -298,7 +297,10 @@ bool ShaderCompiler::get_include_dependencies(
     const Slang::ComPtr<slang::IModule> module = load_module(path, content, diagnostics);
     if (module == nullptr)
     {
-        check_error(SLANG_FAIL, diagnostics);
+        std::string message;
+        check_error(SLANG_FAIL, diagnostics, message);
+        MIZU_LOG_ERROR("[ShaderCompiler]:\n{}", message);
+
         return false;
     }
 
@@ -424,22 +426,15 @@ Slang::ComPtr<slang::IModule> ShaderCompiler::load_module(
     return module;
 }
 
-bool ShaderCompiler::check_error(SlangResult result, Slang::ComPtr<slang::IBlob> diagnostics) const
+bool ShaderCompiler::check_error(
+    SlangResult result,
+    Slang::ComPtr<slang::IBlob>& diagnostics,
+    std::string& out_diagnostics)
 {
-    if (diagnostics && diagnostics->getBufferSize() > 0)
+    if (diagnostics != nullptr)
     {
-        // Convert to string view for easy logging
-        std::string_view message(
-            static_cast<const char*>(diagnostics->getBufferPointer()), diagnostics->getBufferSize());
-
-        if (SLANG_FAILED(result))
-        {
-            MIZU_LOG_ERROR("[ShaderCompiler]:\n{}", message);
-        }
-        else
-        {
-            MIZU_LOG_WARNING("[ShaderCompiler]:\n{}", message);
-        }
+        out_diagnostics.append(static_cast<const char*>(diagnostics->getBufferPointer()), diagnostics->getBufferSize());
+        diagnostics.setNull();
     }
 
     return SLANG_SUCCEEDED(result);
