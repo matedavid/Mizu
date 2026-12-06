@@ -37,22 +37,6 @@ void ShaderCompilationEnvironment::set_define(std::string_view define, uint32_t 
     m_permutation_values.emplace_back(std::move(define), value, false);
 }
 
-std::string ShaderCompilationEnvironment::get_shader_defines() const
-{
-    // 6 chars for #define, 20 chars for the name, 2 chars for the value
-    constexpr size_t EXPECTED_SIZE = 20 + 2;
-
-    std::string content;
-    content.reserve(m_permutation_values.size() * EXPECTED_SIZE);
-
-    for (const ShaderCompilationDefine& value : m_permutation_values)
-    {
-        content += std::format("#define {} {}\n", value.define, value.value);
-    }
-
-    return content;
-}
-
 std::string ShaderCompilationEnvironment::get_shader_filename_string() const
 {
     // 20 chars for the name, 1 char for the underscore, 2 chars for the value
@@ -168,18 +152,20 @@ ShaderCompiler::ShaderCompiler(ShaderCompilerDescription desc) : m_desc(std::mov
 }
 
 ShaderCompilerResult ShaderCompiler::compile(
+    std::string_view path,
     std::string_view content,
     std::string_view entry_point,
     [[maybe_unused]] ShaderType type)
 {
     Slang::ComPtr<slang::IBlob> diagnostics;
 
-    Slang::ComPtr<slang::IModule> module;
-    module = m_session->loadModuleFromSourceString(entry_point.data(), nullptr, content.data(), diagnostics.writeRef());
+    const Slang::ComPtr<slang::IModule> module = load_module(path, content, diagnostics);
     SLANG_CHECK_ERROR_PTR(module, diagnostics);
 
+    const std::string entry_point_name{entry_point};
+
     Slang::ComPtr<slang::IEntryPoint> module_entry_point;
-    SLANG_CHECK(module->findEntryPointByName(entry_point.data(), module_entry_point.writeRef()));
+    SLANG_CHECK(module->findEntryPointByName(entry_point_name.c_str(), module_entry_point.writeRef()));
 
     const std::array<slang::IComponentType*, 2> component_types = {module, module_entry_point};
 
@@ -258,15 +244,13 @@ ShaderCompilerResult ShaderCompiler::compile(
 }
 
 bool ShaderCompiler::get_include_dependencies(
+    std::string_view path,
     std::string_view content,
-    std::string_view entry_point,
     std::vector<std::string>& out_dependencies) const
 {
     Slang::ComPtr<slang::IBlob> diagnostics;
 
-    Slang::ComPtr<slang::IModule> module;
-    module = m_session->loadModuleFromSourceString(entry_point.data(), nullptr, content.data(), diagnostics.writeRef());
-
+    const Slang::ComPtr<slang::IModule> module = load_module(path, content, diagnostics);
     if (module == nullptr)
     {
         check_error(SLANG_FAIL, diagnostics);
@@ -328,6 +312,14 @@ void ShaderCompiler::create_session()
                     .intValue0 = SlangOptimizationLevel::SLANG_OPTIMIZATION_LEVEL_DEFAULT,
                 },
         },
+        slang::CompilerOptionEntry{
+            .name = slang::CompilerOptionName::DiagnosticFormat,
+            .value =
+                slang::CompilerOptionValue{
+                    .kind = slang::CompilerOptionValueKind::Int,
+                    .intValue0 = SLANG_DIAGNOSTIC_FORMAT_VISUAL_STUDIO,
+                },
+        },
     };
 
     std::vector<const char*> include_paths(m_desc.include_paths.size());
@@ -336,11 +328,29 @@ void ShaderCompiler::create_session()
         include_paths[i] = m_desc.include_paths[i].data();
     }
 
+    std::vector<std::string> macro_storage;
+    macro_storage.reserve(m_desc.defines.size() * 2);
+
+    for (const ShaderCompilationDefine& define : m_desc.defines)
+    {
+        macro_storage.emplace_back(define.define);
+        macro_storage.emplace_back(std::to_string(define.value));
+    }
+
+    std::vector<slang::PreprocessorMacroDesc> macros(m_desc.defines.size());
+    for (size_t i = 0; i < macros.size(); ++i)
+    {
+        macros[i].name = macro_storage[i * 2].c_str();
+        macros[i].value = macro_storage[i * 2 + 1].c_str();
+    }
+
     slang::SessionDesc session_desc{};
     session_desc.targets = targets.data();
     session_desc.targetCount = static_cast<uint32_t>(targets.size());
     session_desc.searchPaths = include_paths.data();
     session_desc.searchPathCount = static_cast<uint32_t>(include_paths.size());
+    session_desc.preprocessorMacros = macros.data();
+    session_desc.preprocessorMacroCount = static_cast<uint32_t>(macros.size());
     session_desc.compilerOptionEntries = compiler_options.data();
     session_desc.compilerOptionEntryCount = static_cast<uint32_t>(compiler_options.size());
     session_desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
@@ -349,6 +359,24 @@ void ShaderCompiler::create_session()
     {
         MIZU_ASSERT(false, "Failed to create Session");
     }
+}
+
+Slang::ComPtr<slang::IModule> ShaderCompiler::load_module(
+    std::string_view path,
+    std::string_view content,
+    Slang::ComPtr<slang::IBlob>& diagnostics) const
+{
+    const std::filesystem::path normalized_path = std::filesystem::path{path}.lexically_normal().make_preferred();
+
+    const std::string module_name = normalized_path.stem().string();
+    const std::string module_path = normalized_path.string();
+    const std::string source{content};
+
+    Slang::ComPtr<slang::IModule> module;
+    module = m_session->loadModuleFromSourceString(
+        module_name.c_str(), module_path.c_str(), source.c_str(), diagnostics.writeRef());
+
+    return module;
 }
 
 bool ShaderCompiler::check_error(SlangResult result, Slang::ComPtr<slang::IBlob> diagnostics) const
@@ -361,11 +389,11 @@ bool ShaderCompiler::check_error(SlangResult result, Slang::ComPtr<slang::IBlob>
 
         if (SLANG_FAILED(result))
         {
-            MIZU_LOG_ERROR("[ShaderCompiler]: {}", message);
+            MIZU_LOG_ERROR("[ShaderCompiler]:\n{}", message);
         }
         else
         {
-            MIZU_LOG_WARNING("[ShaderCompiler]: {}", message);
+            MIZU_LOG_WARNING("[ShaderCompiler]:\n{}", message);
         }
     }
 

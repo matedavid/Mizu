@@ -254,17 +254,17 @@ bool ShaderDeclarationCooker::should_cook(const CookRequest& request, const Time
     }
 
     const std::string content = Filesystem::read_file_string(payload->path);
-    const std::string full_content = payload->environment.get_shader_defines() + content;
 
     const ShaderCompilerDescription shader_compiler_desc{
         .target = payload->bytecode_target,
         .include_paths = payload->include_paths,
+        .defines = payload->environment.get_defines(),
     };
 
     ShaderCompiler compiler{shader_compiler_desc};
 
     std::vector<std::string> includes{};
-    compiler.get_include_dependencies(full_content, payload->entry_point, includes);
+    compiler.get_include_dependencies(payload->path.string(), content, includes);
 
     for (const std::string& include : includes)
     {
@@ -300,18 +300,19 @@ void ShaderDeclarationCooker::cook(
     }
 
     const std::string content = Filesystem::read_file_string(payload->path);
-    const std::string full_content = payload->environment.get_shader_defines() + content;
+    const std::string path = payload->path.string();
 
     const ShaderCompilerDescription shader_compiler_desc{
         .target = payload->bytecode_target,
         .include_paths = payload->include_paths,
+        .defines = payload->environment.get_defines(),
     };
 
     ShaderCompiler compiler{shader_compiler_desc};
 
-    record_timestamps(*payload, full_content, request.virtual_path, compiler, context.timestamp_db);
+    record_timestamps(*payload, content, request.virtual_path, compiler, context.timestamp_db);
 
-    const ShaderCompilerResult result = compiler.compile(full_content, payload->entry_point, payload->shader_type);
+    const ShaderCompilerResult result = compiler.compile(path, content, payload->entry_point, payload->shader_type);
     if (!result.success)
         return;
 
@@ -348,7 +349,7 @@ void ShaderDeclarationCooker::cook(
 
 void ShaderDeclarationCooker::record_timestamps(
     const ShaderDeclarationCookPayload& payload,
-    std::string_view full_content,
+    std::string_view content,
     std::string_view virtual_path,
     const ShaderCompiler& compiler,
     TimestampDb& timestamp_db)
@@ -357,7 +358,7 @@ void ShaderDeclarationCooker::record_timestamps(
     timestamp_record(asset_id, payload.path, SHADER_DECLARATION_VERSION, timestamp_db);
 
     std::vector<std::string> includes{};
-    compiler.get_include_dependencies(full_content, payload.entry_point, includes);
+    compiler.get_include_dependencies(payload.path.string(), content, includes);
 
     for (const std::string& include : includes)
     {

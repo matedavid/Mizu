@@ -32,7 +32,6 @@ class MIZU_SHADER_API ShaderCompilationEnvironment
 
     std::span<const ShaderCompilationDefine> get_defines() const { return std::span(m_permutation_values); }
 
-    std::string get_shader_defines() const;
     std::string get_shader_filename_string() const;
 
     size_t get_hash() const;
@@ -61,6 +60,7 @@ struct ShaderCompilerDescription
 {
     ShaderBytecodeTarget target;
     std::span<const std::string> include_paths;
+    std::span<const ShaderCompilationDefine> defines;
 };
 
 struct ShaderCompilerResult
@@ -76,10 +76,14 @@ class MIZU_SHADER_API ShaderCompiler
   public:
     ShaderCompiler(ShaderCompilerDescription desc);
 
-    ShaderCompilerResult compile(std::string_view content, std::string_view entry_point, ShaderType type);
-    bool get_include_dependencies(
+    ShaderCompilerResult compile(
+        std::string_view path,
         std::string_view content,
         std::string_view entry_point,
+        ShaderType type);
+    bool get_include_dependencies(
+        std::string_view path,
+        std::string_view content,
         std::vector<std::string>& out_dependencies) const;
 
   private:
@@ -89,6 +93,10 @@ class MIZU_SHADER_API ShaderCompiler
     Slang::ComPtr<slang::ISession> m_session{};
 
     void create_session();
+    Slang::ComPtr<slang::IModule> load_module(
+        std::string_view path,
+        std::string_view content,
+        Slang::ComPtr<slang::IBlob>& diagnostics) const;
     bool check_error(SlangResult result, Slang::ComPtr<slang::IBlob> diagnostics) const;
 
     std::string get_reflection_info(

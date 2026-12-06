@@ -67,7 +67,7 @@ class ShaderDeclarationCooker : public IAssetCooker
   private:
     void record_timestamps(
         const ShaderDeclarationCookPayload& payload,
-        std::string_view full_content,
+        std::string_view content,
         std::string_view virtual_path,
         const ShaderCompiler& compiler,
         TimestampDb& timestamp_db);
