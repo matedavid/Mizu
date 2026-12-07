@@ -8,6 +8,7 @@
 #include "asset/asset_manifest.h"
 #include "base/debug/profiling.h"
 #include "base/reflection/enum_traits.h"
+#include "base/utils/defer.h"
 
 #include "assimp_importer.h"
 #include "builtin_assets_cooker.h"
@@ -498,6 +499,8 @@ void AssetCookPipeline::sink_job(SinkBatch* batch)
         if (request.data.empty())
             continue;
 
+        MIZU_DEFER([this, &request] { m_free_range_allocator.free(request.data); });
+
         const std::filesystem::path output_path = m_package.cook_output_path / request.filename;
 
         if (!std::filesystem::exists(output_path))
@@ -511,14 +514,11 @@ void AssetCookPipeline::sink_job(SinkBatch* batch)
             std::error_code ec(errno, std::generic_category());
             MIZU_ASSERT(
                 false, "Failed to write into file {}: {} (code {})", output_path.string(), ec.message(), ec.value());
-            m_free_range_allocator.free(request.data);
             continue;
         }
 
         file.write(
             reinterpret_cast<const char*>(request.data.data()), static_cast<std::streamsize>(request.data.size()));
-
-        m_free_range_allocator.free(request.data);
     }
 
     const uint32_t batch_size = static_cast<uint32_t>(batch->get_span().size());

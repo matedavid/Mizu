@@ -12,6 +12,7 @@
 #include "base/math/geometric.h"
 #include "base/math/math.h"
 #include "base/math/shapes.h"
+#include "base/utils/defer.h"
 
 #include "registries/render_view_registry.h"
 #include "registries/transform_registry.h"
@@ -255,7 +256,7 @@ void TextureStreamingManager::record_gpu_uploads(CommandBuffer& command, FrameLi
     {
         num_uploads -= 1;
 
-        command.begin_gpu_marker("TextureStreamingManager::TextureUpload");
+        MIZU_SCOPED_GPU_MARKER(command, "TextureStreamingManager::TextureUpload");
 
         const uint8_t num_mips = record.metadata.num_mips;
         const uint8_t old_first_mip = num_mips - record.request.resident_level;
@@ -288,8 +289,6 @@ void TextureStreamingManager::record_gpu_uploads(CommandBuffer& command, FrameLi
             .handle = record.handle,
             .view = m_texture_pool.get_resource_view(record.handle),
         });
-
-        command.end_gpu_marker();
     }
 }
 

@@ -6,6 +6,7 @@
 #include "asset/asset.h"
 #include "base/debug/assert.h"
 #include "base/debug/profiling.h"
+#include "base/utils/defer.h"
 #include "render_core/rhi/image_resource.h"
 
 namespace Mizu
@@ -56,6 +57,7 @@ bool TextureImporter::import(
         context.reporter.error("Failed to read image file '{}'", str_path);
         return false;
     }
+    MIZU_DEFER([pixels] { stbi_image_free(pixels); });
 
     static constexpr bool GENERATE_MIPS = true;
     static constexpr uint8_t MAX_MIPS = 6;
@@ -121,8 +123,6 @@ bool TextureImporter::import(
             stbir_resize_uint8_linear(src, src_width, src_height, 0, dst, dst_width, dst_height, 0, STBIR_RGBA);
         }
     }
-
-    stbi_image_free(pixels);
 
     const size_t id = get_texture_asset_id(request.virtual_path);
     timestamp_record(id, request.path, version(), context.timestamp_db);

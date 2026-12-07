@@ -190,9 +190,8 @@ void RenderGraph::execute_internal(CommandBuffer& command, const ResourceTransit
 
 void RenderGraph::execute_internal(CommandBuffer& command, const PassExecuteCmd& cmd)
 {
-    command.begin_gpu_marker(cmd.name);
+    MIZU_SCOPED_GPU_MARKER(command, cmd.name);
     cmd.func(command, m_pass_resources[cmd.pass_resources_idx]);
-    command.end_gpu_marker();
 }
 
 } // namespace Mizu

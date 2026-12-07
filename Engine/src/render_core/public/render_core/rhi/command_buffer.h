@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "base/containers/inplace_vector.h"
+#include "base/utils/defer.h"
 #include "base/utils/enum_utils.h"
 
 #include "mizu_render_core_module.h"
@@ -364,5 +365,9 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void begin_gpu_marker(std::string_view label) = 0;
     virtual void end_gpu_marker() = 0;
 };
+
+#define MIZU_SCOPED_GPU_MARKER(command_buffer, label) \
+    command_buffer.begin_gpu_marker(label);           \
+    MIZU_DEFER([&]() { command_buffer.end_gpu_marker(); })
 
 } // namespace Mizu

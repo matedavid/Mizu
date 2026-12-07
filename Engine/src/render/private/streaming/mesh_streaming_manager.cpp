@@ -7,6 +7,7 @@
 #include "base/debug/profiling.h"
 #include "base/math/math.h"
 #include "base/math/shapes.h"
+#include "base/utils/defer.h"
 #include "render_core/rhi/buffer_resource.h"
 
 #include "registries/render_view_registry.h"
@@ -267,7 +268,7 @@ void MeshStreamingManager::record_gpu_uploads(CommandBuffer& command, FrameLinea
     {
         num_uploads -= 1;
 
-        command.begin_gpu_marker("MeshStreamingManager::MeshUpload");
+        MIZU_SCOPED_GPU_MARKER(command, "MeshStreamingManager::MeshUpload");
 
         const uint8_t num_lods = record.metadata.get_num_lods();
 
@@ -310,8 +311,6 @@ void MeshStreamingManager::record_gpu_uploads(CommandBuffer& command, FrameLinea
             .residency = residency,
             .resident = true,
         });
-
-        command.end_gpu_marker();
     }
 }
 

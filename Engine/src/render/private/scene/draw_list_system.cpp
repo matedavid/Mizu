@@ -663,7 +663,7 @@ void DrawListSystem::cpu_dispatch_bucket(CommandBuffer& command, const DrawListE
 #if MIZU_DEBUG
     // TODO: Should probably pass the actual pipeline hash
     const std::string pipeline_debug = "Pipeline: " + std::to_string((uint64_t)bucket.pipeline.get());
-    command.begin_gpu_marker(pipeline_debug.c_str());
+    MIZU_SCOPED_GPU_MARKER(command, pipeline_debug.c_str());
 #endif
 
     for (uint32_t i = 0; i < bucket.element_count; ++i)
@@ -674,7 +674,7 @@ void DrawListSystem::cpu_dispatch_bucket(CommandBuffer& command, const DrawListE
         });
 
 #if MIZU_DEBUG
-        command.begin_gpu_marker(element.debug_name);
+        MIZU_SCOPED_GPU_MARKER(command, element.debug_name);
 #endif
 
         command.draw_indexed(
@@ -683,15 +683,7 @@ void DrawListSystem::cpu_dispatch_bucket(CommandBuffer& command, const DrawListE
             element.first_vertex,
             element.instance_count * list.view_count,
             0);
-
-#if MIZU_DEBUG
-        command.end_gpu_marker();
-#endif
     }
-
-#if MIZU_DEBUG
-    command.end_gpu_marker();
-#endif
 }
 
 //
