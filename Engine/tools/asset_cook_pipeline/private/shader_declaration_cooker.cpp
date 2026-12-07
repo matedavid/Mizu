@@ -144,7 +144,7 @@ bool ShaderDeclarationImporter::should_import(const ImportRequest&, const Timest
     return true;
 }
 
-void ShaderDeclarationImporter::import(
+bool ShaderDeclarationImporter::import(
     const ImportRequest& request,
     const CookContext&,
     std::vector<CookRequest>& outputs)
@@ -155,7 +155,7 @@ void ShaderDeclarationImporter::import(
     if (payload == nullptr)
     {
         MIZU_ASSERT(false, "Wrong payload type");
-        return;
+        return false;
     }
 
     const ShaderDeclarationMetadata& metadata = payload->metadata;
@@ -194,6 +194,8 @@ void ShaderDeclarationImporter::import(
             });
         }
     }
+
+    return true;
 }
 
 //
@@ -204,6 +206,11 @@ static size_t get_shader_declaration_cooker_asset_id(std::string_view virtual_pa
 {
     const ShaderAssetHandle handle = get_shader_declaration_asset_id(virtual_path);
     return get_shader_bytecode_asset_id(handle, target);
+}
+
+static size_t get_shader_include_timestamp_id(size_t shader_asset_id, const std::filesystem::path& include_path)
+{
+    return hash_compute(shader_asset_id, include_path.string());
 }
 
 bool ShaderDeclarationCooker::should_cook(const CookRequest& request, const TimestampDb& timestamp_db) const
@@ -228,22 +235,22 @@ bool ShaderDeclarationCooker::should_cook(const CookRequest& request, const Time
     std::vector<std::string> includes{};
     compiler.get_include_dependencies(payload->path.string(), content, includes);
 
+    const size_t asset_id = get_shader_declaration_cooker_asset_id(request.virtual_path, payload->bytecode_target);
+
     for (const std::string& include : includes)
     {
         const std::filesystem::path include_path{include};
         if (!std::filesystem::exists(include_path))
             continue;
 
-        const size_t include_asset_id =
-            get_shader_declaration_cooker_asset_id(include_path.string(), payload->bytecode_target);
-        if (timestamp_should_import(include_asset_id, include_path, SHADER_DECLARATION_VERSION, timestamp_db))
+        const size_t include_id = get_shader_include_timestamp_id(asset_id, include_path);
+        if (timestamp_should_import(include_id, include_path, SHADER_DECLARATION_VERSION, timestamp_db))
             return true;
     }
 
     // We first need to check for dependencies because a change in an include file will not result in a change of the
     // actual shader file.
 
-    const size_t asset_id = get_shader_declaration_cooker_asset_id(request.virtual_path, payload->bytecode_target);
     return timestamp_should_import(asset_id, payload->path, SHADER_DECLARATION_VERSION, timestamp_db);
 }
 
@@ -336,9 +343,8 @@ void ShaderDeclarationCooker::record_timestamps(
         if (!std::filesystem::exists(include_path))
             continue;
 
-        const size_t include_asset_id =
-            get_shader_declaration_cooker_asset_id(include_path.string(), payload.bytecode_target);
-        timestamp_record(include_asset_id, include_path, SHADER_DECLARATION_VERSION, timestamp_db);
+        const size_t include_id = get_shader_include_timestamp_id(asset_id, include_path);
+        timestamp_record(include_id, include_path, SHADER_DECLARATION_VERSION, timestamp_db);
     }
 }
 

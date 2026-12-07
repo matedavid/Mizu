@@ -5,6 +5,7 @@
 #include <system_error>
 #include <thread>
 
+#include "asset/asset_manifest.h"
 #include "base/debug/profiling.h"
 #include "base/reflection/enum_traits.h"
 
@@ -66,11 +67,19 @@ bool AssetCookPipeline::init(const GamePackage& package, const CookConfig& confi
     m_in_flight_jobs.store(0, std::memory_order_relaxed);
     m_outstanding_requests.store(0, std::memory_order_relaxed);
 
-    m_timestamp_db_path = m_package.cook_output_path / "timestamp.db";
-    if (std::filesystem::exists(m_timestamp_db_path))
+    m_timestamp_db_path = m_package.cook_output_path / TIMESTAMP_DB_FILENAME;
+    if (!m_timestamp_db.load(m_timestamp_db_path))
     {
-        m_timestamp_db.load(m_timestamp_db_path);
+        MIZU_LOG_WARNING("No valid timestamp db at {}, will cook all assets", m_timestamp_db_path.string());
     }
+
+    m_manifest_path = m_package.cook_output_path / ASSET_MANIFEST_FILENAME;
+    if (!m_manifest.load(m_manifest_path))
+    {
+        MIZU_LOG_WARNING("No valid asset manifest at {}, will cook all assets", m_manifest_path.string());
+        m_config.force_cook = true;
+    }
+
     m_timestamp_db.set_force_different(m_config.force_cook);
 
     {
@@ -214,6 +223,7 @@ int AssetCookPipeline::cook()
 
     static constexpr uint32_t MAX_UNUSED_RUNS = 10;
     m_timestamp_db.finalize_run(MAX_UNUSED_RUNS);
+    m_manifest.finalize_run();
 
     const auto end = std::chrono::system_clock::now();
     const std::chrono::duration<double> elapsed_seconds = end - m_start_time;
@@ -233,6 +243,12 @@ int AssetCookPipeline::cook()
         {
             MIZU_LOG_INFO("\t\t{}: {}", meta::enum_name(enum_value), completions);
         }
+    }
+
+    if (!m_manifest.save(m_manifest_path))
+    {
+        MIZU_LOG_ERROR("Failed to save CookManifest to {}", m_manifest_path.string());
+        return 1;
     }
 
     if (!m_timestamp_db.save(m_timestamp_db_path))
@@ -380,10 +396,24 @@ void AssetCookPipeline::import_job(ImportBatch* batch)
             continue;
 
         if (!importer->should_import(request, m_timestamp_db))
+        {
+            m_manifest.touch_source(request.virtual_path);
             continue;
+        }
 
         cook_requests.clear();
-        importer->import(request, cook_context, cook_requests);
+        if (!importer->import(request, cook_context, cook_requests))
+        {
+            // Keep the entries of the previously cooked assets
+            m_manifest.touch_source(request.virtual_path);
+            continue;
+        }
+
+        for (CookRequest& cook_request : cook_requests)
+        {
+            cook_request.source_virtual_path = request.virtual_path;
+            m_manifest.touch_asset(request.virtual_path, cook_request.asset_type, cook_request.virtual_path);
+        }
 
         const uint32_t num_cook_requests = static_cast<uint32_t>(cook_requests.size());
         m_outstanding_requests.fetch_add(num_cook_requests, std::memory_order_relaxed);
@@ -434,6 +464,9 @@ void AssetCookPipeline::cook_job(CookBatch* batch)
 
         sink_requests.clear();
         cooker->cook(request, cook_context, sink_requests);
+
+        if (!sink_requests.empty())
+            m_manifest.record_asset(request.source_virtual_path, request.asset_type, request.virtual_path);
 
         m_reporter.report_completion(request.asset_type);
 

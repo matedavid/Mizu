@@ -62,6 +62,8 @@ GameRenderer::GameRenderer()
 
 bool GameRenderer::init(const GameRendererDescription& desc)
 {
+    MIZU_PROFILE_SCOPED;
+
     if (g_render_device != nullptr)
     {
         MIZU_LOG_ERROR("GameRenderer already initialized");

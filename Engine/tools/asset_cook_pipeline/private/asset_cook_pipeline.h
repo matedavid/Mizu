@@ -13,6 +13,7 @@
 
 #include "asset_cook_reporter.h"
 #include "asset_cooker.h"
+#include "cook_manifest.h"
 #include "free_range_allocator.h"
 #include "pipeline_stage.h"
 #include "timestamp_db.h"
@@ -48,8 +49,10 @@ class AssetCookPipeline
     GamePackage m_package{};
     CookConfig m_config{};
     TimestampDb m_timestamp_db{};
+    CookManifest m_manifest{};
     AssetCookReporter m_reporter{};
     std::filesystem::path m_timestamp_db_path{};
+    std::filesystem::path m_manifest_path{};
 
     std::vector<IAssetImporter*> m_importers{};
 

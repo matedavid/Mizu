@@ -86,11 +86,14 @@ size_t TimestampDb::finalize_run(uint32_t max_unused_runs)
 
 bool TimestampDb::load(const std::filesystem::path& path)
 {
+    if (!std::filesystem::exists(path))
+        return false;
+
     std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
     {
-        MIZU_LOG_INFO("TimestampDb: no existing db at {}, starting cold", path.string());
-        return true;
+        MIZU_LOG_ERROR("TimestampDb: failed to open {}", path.string());
+        return false;
     }
 
     uint64_t entry_count = 0;
@@ -98,8 +101,8 @@ bool TimestampDb::load(const std::filesystem::path& path)
 
     if (!file)
     {
-        MIZU_LOG_WARNING("TimestampDb: {} is truncated, starting cold", path.string());
-        return true;
+        MIZU_LOG_ERROR("TimestampDb: {} is truncated", path.string());
+        return false;
     }
 
     std::vector<FileEntry> entries(entry_count);
@@ -107,8 +110,8 @@ bool TimestampDb::load(const std::filesystem::path& path)
 
     if (!file)
     {
-        MIZU_LOG_WARNING("TimestampDb: {} is truncated, starting cold", path.string());
-        return true;
+        MIZU_LOG_ERROR("TimestampDb: {} is truncated", path.string());
+        return false;
     }
 
     for (const FileEntry& entry : entries)

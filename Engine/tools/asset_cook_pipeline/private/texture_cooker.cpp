@@ -36,7 +36,7 @@ bool TextureImporter::should_import(const ImportRequest& request, const Timestam
     return timestamp_should_import(id, request.path, version(), timestamp_db);
 }
 
-void TextureImporter::import(
+bool TextureImporter::import(
     const ImportRequest& request,
     const CookContext& context,
     std::vector<CookRequest>& outputs)
@@ -54,7 +54,7 @@ void TextureImporter::import(
     if (pixels == nullptr)
     {
         context.reporter.error("Failed to read image file '{}'", str_path);
-        return;
+        return false;
     }
 
     static constexpr bool GENERATE_MIPS = true;
@@ -80,7 +80,7 @@ void TextureImporter::import(
             "Can't have more or equal streamable mips than actual mips (streamable={} mips={})",
             metadata.streamable_mips,
             metadata.num_mips);
-        return;
+        return false;
     }
 
     MIZU_ASSERT(
@@ -137,6 +137,8 @@ void TextureImporter::import(
                 .metadata = metadata,
             },
     });
+
+    return true;
 }
 
 //

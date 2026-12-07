@@ -44,6 +44,7 @@ struct CookRequest
     std::string virtual_path;
     AssetMount asset_mount;
     AssetPayload payload;
+    std::string source_virtual_path{};
 };
 
 struct SinkRequest
@@ -80,7 +81,7 @@ class IAssetImporter
     virtual uint32_t version() const = 0;
 
     virtual bool should_import(const ImportRequest& request, const TimestampDb& timestamp_db) const = 0;
-    virtual void import(
+    virtual bool import(
         const ImportRequest& request,
         const CookContext& context,
         std::vector<CookRequest>& outputs) = 0;

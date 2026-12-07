@@ -20,7 +20,7 @@ class TextureImporter : public IAssetImporter
     uint32_t version() const override;
 
     bool should_import(const ImportRequest& request, const TimestampDb& timestamp_db) const override;
-    void import(const ImportRequest& request, const CookContext& context, std::vector<CookRequest>& outputs) override;
+    bool import(const ImportRequest& request, const CookContext& context, std::vector<CookRequest>& outputs) override;
 };
 
 class TextureCooker : public IAssetCooker

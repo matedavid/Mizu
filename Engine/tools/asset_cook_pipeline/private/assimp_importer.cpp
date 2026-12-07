@@ -46,7 +46,7 @@ static std::string get_subasset_virtual_path(
     return std::format("{}#{}", asset_virtual_path, !subasset_name.empty() ? subasset_name : default_name);
 }
 
-void AssimpImporter::import(const ImportRequest& request, const CookContext& context, std::vector<CookRequest>& outputs)
+bool AssimpImporter::import(const ImportRequest& request, const CookContext& context, std::vector<CookRequest>& outputs)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -66,7 +66,7 @@ void AssimpImporter::import(const ImportRequest& request, const CookContext& con
     {
         // TODO: Temporarily don't report error because can't really control error reasons with gltf-samples scenes.
         // context.reporter.error("Assimp threw while importing: {}, exception: {}", request.path.string(), e.what());
-        return;
+        return false;
     }
 
     if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)
@@ -74,7 +74,7 @@ void AssimpImporter::import(const ImportRequest& request, const CookContext& con
         // TODO: Temporarily don't report error because can't really control error reasons with gltf-samples scenes.
         // context.reporter.error(
         //     "Failed to import: {}, Assimp error: {}", request.path.string(), importer->GetErrorString());
-        return;
+        return false;
     }
 
     const size_t id = hash_compute(request.virtual_path);
@@ -167,6 +167,8 @@ void AssimpImporter::import(const ImportRequest& request, const CookContext& con
                 .mesh_info = prefab_mesh_info,
             },
     });
+
+    return true;
 }
 
 } // namespace Mizu

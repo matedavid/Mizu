@@ -1,62 +1,74 @@
 #include "asset/asset_registry.h"
 
-#include "base/debug/assert.h"
+#include <string>
+#include <utility>
+
 #include "base/debug/logging.h"
 
 namespace Mizu
 {
 
-AssetRegistry::AssetRegistry(AssetRegistryDescription desc) : m_description(std::move(desc)) {}
-
-MeshAssetHandle AssetRegistry::get_mesh_handle(std::string_view virtual_path)
+AssetRegistry::AssetRegistry(AssetRegistryDescription desc) : m_description(std::move(desc))
 {
-    return get_handle_internal<MeshAssetHandle, AssetType::Mesh, get_mesh_asset_id>(virtual_path);
+#if MIZU_DEBUG
+    load_manifest();
+#endif
 }
 
-TextureAssetHandle AssetRegistry::get_texture_handle(std::string_view virtual_path)
+void AssetRegistry::load_manifest()
 {
-    return get_handle_internal<TextureAssetHandle, AssetType::Texture, get_texture_asset_id>(virtual_path);
-}
+    const std::filesystem::path path = m_description.cooked_assets_path / ASSET_MANIFEST_FILENAME;
 
-MaterialAssetHandle AssetRegistry::get_material_handle(std::string_view virtual_path)
-{
-    return get_handle_internal<MaterialAssetHandle, AssetType::Material, get_material_asset_id>(virtual_path);
-}
-
-PrefabAssetHandle AssetRegistry::get_prefab_handle(std::string_view virtual_path)
-{
-    return get_handle_internal<PrefabAssetHandle, AssetType::Prefab, get_prefab_asset_id>(virtual_path);
-}
-
-ShaderAssetHandle AssetRegistry::get_shader_declaration_asset_handle(std::string_view virtual_path)
-{
-    return get_handle_internal<ShaderAssetHandle, AssetType::ShaderDeclaration, get_shader_declaration_asset_id>(
-        virtual_path);
-}
-
-template <typename HandleT, AssetType Type, AssetHandleId (*GetAssetIdFunc)(std::string_view)>
-HandleT AssetRegistry::get_handle_internal(std::string_view virtual_path)
-{
-    const AssetHandleId asset_id = GetAssetIdFunc(virtual_path);
-
-    const auto entry_it = m_registry.find(asset_id);
-
-    if (entry_it == m_registry.end())
+    std::optional<AssetManifest> manifest = AssetManifest::load(path);
+    if (!manifest.has_value())
     {
-        const AssetEntry entry{
-            .asset_type = Type,
-            .virtual_path = std::string{virtual_path},
-        };
-
-        const auto& [_, inserted] = m_registry.try_emplace(asset_id, entry);
-        if (!inserted)
-        {
-            MIZU_LOG_ERROR("Asset with id '{}' already exists in the registry", asset_id);
-            return HandleT{};
-        }
+        MIZU_LOG_WARNING("No valid asset manifest at {}, assets will not have debug names", path.string());
+        return;
     }
 
-    return HandleT{asset_id};
+    m_manifest = std::move(*manifest);
+
+    for (const AssetManifestSource& source : m_manifest.sources)
+    {
+        for (const AssetManifestAsset& asset : source.assets)
+        {
+            const AssetEntry entry{
+                .asset_type = asset.type,
+                .virtual_path = asset.virtual_path,
+            };
+
+            const bool inserted = m_registry.try_emplace(asset.id, entry).second;
+            if (!inserted)
+            {
+                MIZU_LOG_ERROR("Asset '{}' has the same id as another asset: {}", asset.virtual_path, asset.id);
+            }
+        }
+    }
+}
+
+MeshAssetHandle AssetRegistry::get_mesh_handle(std::string_view virtual_path) const
+{
+    return MeshAssetHandle{get_mesh_asset_id(virtual_path)};
+}
+
+TextureAssetHandle AssetRegistry::get_texture_handle(std::string_view virtual_path) const
+{
+    return TextureAssetHandle{get_texture_asset_id(virtual_path)};
+}
+
+MaterialAssetHandle AssetRegistry::get_material_handle(std::string_view virtual_path) const
+{
+    return MaterialAssetHandle{get_material_asset_id(virtual_path)};
+}
+
+PrefabAssetHandle AssetRegistry::get_prefab_handle(std::string_view virtual_path) const
+{
+    return PrefabAssetHandle{get_prefab_asset_id(virtual_path)};
+}
+
+ShaderAssetHandle AssetRegistry::get_shader_declaration_asset_handle(std::string_view virtual_path) const
+{
+    return ShaderAssetHandle{get_shader_declaration_asset_id(virtual_path)};
 }
 
 std::optional<AssetLocation> AssetRegistry::resolve(const MeshAssetHandle& handle) const
@@ -105,17 +117,14 @@ std::optional<AssetLocation> AssetRegistry::resolve_internal(const HandleT& hand
 std::optional<AssetLocation> AssetRegistry::resolve_internal(AssetHandleId handle_id) const
 {
     const std::filesystem::path path = m_description.cooked_assets_path / std::to_string(handle_id);
-    if (!std::filesystem::exists(path) || !std::filesystem::is_regular_file(path))
+    if (!std::filesystem::is_regular_file(path))
     {
         MIZU_LOG_ERROR(
             "Trying to resolve asset handle '{}', did not find appropriate file: {}", handle_id, path.string());
         return std::nullopt;
     }
 
-    return AssetLocation{
-        .path = path,
-        .virtual_path = "", // TODO:
-    };
+    return AssetLocation{.path = path};
 }
 
 std::string_view AssetRegistry::get_virtual_path(const MeshAssetHandle& handle) const
@@ -157,45 +166,7 @@ std::string_view AssetRegistry::get_virtual_path_internal(const HandleT& handle)
     if (entry.asset_type != Type)
         return {};
 
-    // const DevAssetLocation* location = std::get_if<DevAssetLocation>(&entry.location);
-    // if (location == nullptr)
-    //     return {};
-
-    // return location->virtual_path;
-
-    return {};
-}
-
-std::optional<std::string> AssetRegistry::get_virtual_path_from_physical_path(
-    const std::filesystem::path& physical_path) const
-{
-    const auto normalize_path = [](const std::filesystem::path& path) {
-        std::error_code error_code;
-        const std::filesystem::path canonical_path = std::filesystem::weakly_canonical(path, error_code);
-        if (!error_code)
-            return canonical_path;
-
-        return path.lexically_normal();
-    };
-
-    const std::filesystem::path normalized_physical_path = normalize_path(physical_path);
-
-    for (const auto& [mount_name, mount_path] : m_mount_points_map)
-    {
-        const std::filesystem::path normalized_mount_path = normalize_path(mount_path);
-        const std::filesystem::path relative_path = normalized_physical_path.lexically_relative(normalized_mount_path);
-
-        if (relative_path.empty())
-            continue;
-
-        const auto relative_it = relative_path.begin();
-        if (relative_it != relative_path.end() && *relative_it == "..")
-            continue;
-
-        return std::string{mount_name} + ":" + relative_path.generic_string();
-    }
-
-    return std::nullopt;
+    return entry.virtual_path;
 }
 
 } // namespace Mizu

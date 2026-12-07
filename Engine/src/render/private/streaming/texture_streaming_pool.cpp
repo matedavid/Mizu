@@ -5,11 +5,14 @@
 #include <format>
 #include <ranges>
 #include <string>
+#include <string_view>
 
 #include "asset/asset_metadata.h"
+#include "asset/asset_registry.h"
 #include "base/debug/assert.h"
 #include "base/debug/logging.h"
 #include "base/math/math.h"
+#include "core/game_context.h"
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/device.h"
 #include "render_core/rhi/image_resource.h"
@@ -927,6 +930,7 @@ ImageDescription TextureStreamingPool::create_image_description(
     uint8_t first_mip)
 {
     const glm::uvec2 mip_dims = compute_mip_size(metadata.width, metadata.height, first_mip);
+    const std::string_view virtual_path = g_game_context->get_asset_registry().get_virtual_path(handle);
 
     ImageDescription desc{};
     desc.width = mip_dims.x;
@@ -936,7 +940,8 @@ ImageDescription TextureStreamingPool::create_image_description(
     desc.format = metadata.format;
     desc.usage = ImageUsageBits::Sampled | ImageUsageBits::TransferDst | ImageUsageBits::TransferSrc;
     desc.num_mips = metadata.num_mips - first_mip;
-    desc.name = std::format("TextureStreamingManagerTexture_{}", handle.get_id());
+    desc.name = !virtual_path.empty() ? std::string{virtual_path}
+                                      : std::format("TextureStreamingManagerTexture_{}", handle.get_id());
 
     return desc;
 }

@@ -11,6 +11,8 @@
 namespace Mizu
 {
 
+inline constexpr std::string_view TIMESTAMP_DB_FILENAME = "timestamp.db";
+
 struct Timestamp
 {
     uint64_t ts;

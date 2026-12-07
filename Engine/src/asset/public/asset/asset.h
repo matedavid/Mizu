@@ -77,10 +77,15 @@ struct MeshAssetVertex
     glm::vec4 tangent;
 };
 
+inline AssetHandleId get_asset_id(std::string_view virtual_path, AssetType type)
+{
+    return hash_compute(virtual_path, type);
+}
+
 #define MIZU_DEFINE_GET_ASSET_ID_FUNC(name, type)                             \
     inline AssetHandleId get_##name##_asset_id(std::string_view virtual_path) \
     {                                                                         \
-        return hash_compute(virtual_path, type);                              \
+        return get_asset_id(virtual_path, type);                              \
     }
 
 MIZU_DEFINE_GET_ASSET_ID_FUNC(mesh, AssetType::Mesh);

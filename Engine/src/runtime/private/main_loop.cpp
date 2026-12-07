@@ -42,6 +42,8 @@ MainLoop::~MainLoop()
 
 bool MainLoop::init(const GamePackage& package)
 {
+    MIZU_PROFILE_SCOPED;
+
     // Init Logging
     MIZU_LOG_SETUP;
 

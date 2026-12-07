@@ -18,7 +18,7 @@ namespace Mizu::Dx12
 namespace debug
 {
 
-static constexpr size_t WIDECHAR_NAME_DEFULT_SIZE = 128;
+static constexpr size_t WIDECHAR_NAME_DEFULT_SIZE = 256;
 
 static void to_widechar_buffer(std::string_view text, wchar_t* buffer, size_t buffer_size)
 {

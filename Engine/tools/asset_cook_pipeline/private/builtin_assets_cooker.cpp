@@ -160,7 +160,7 @@ bool BuiltinTextureImporter::should_import(const ImportRequest&, const Timestamp
     return true;
 }
 
-void BuiltinTextureImporter::import(
+bool BuiltinTextureImporter::import(
     const ImportRequest& request,
     const CookContext& context,
     std::vector<CookRequest>& outputs)
@@ -171,7 +171,7 @@ void BuiltinTextureImporter::import(
     if (payload == nullptr)
     {
         MIZU_ASSERT(false, "Wrong payload type");
-        return;
+        return false;
     }
 
     TextureAssetMetadata metadata{};
@@ -201,6 +201,8 @@ void BuiltinTextureImporter::import(
                 .metadata = metadata,
             },
     });
+
+    return true;
 }
 
 } // namespace Mizu

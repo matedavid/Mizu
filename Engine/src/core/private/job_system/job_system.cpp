@@ -1,5 +1,6 @@
 #include "core/job_system/job_system.h"
 
+#include <concepts>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -81,30 +82,6 @@ JobHandle PendingBatch::submit()
 static constexpr uint32_t MainWorkerId = 0;
 thread_local uint32_t s_worker_id = std::numeric_limits<uint32_t>::max();
 thread_local size_t s_external_submission_round_robin = 0;
-
-static constexpr uint32_t MaxEnqueueAttempts = 128;
-
-template <typename T>
-concept IsQueue = requires(T t, JobRecordRef value) {
-    { t.push(value) } -> std::same_as<bool>;
-};
-
-template <typename T>
-    requires IsQueue<T>
-static bool try_enqueue_job_record(T& queue, JobRecordRef value, uint32_t num_attempts)
-{
-    uint32_t attempts = 0;
-    while (attempts < num_attempts)
-    {
-        if (queue.push(value))
-            return true;
-
-        attempts += 1;
-        std::this_thread::yield();
-    }
-
-    return false;
-}
 
 JobSystem::~JobSystem()
 {
@@ -658,8 +635,31 @@ void JobSystem::init_fiber_slot(FiberSlot& fiber_slot, JobRecord& job_record, co
         reinterpret_cast<void*>(&job_record));
 }
 
+template <typename T>
+concept QueueType = requires(T t, JobRecordRef value) {
+    { t.push(value) } -> std::same_as<bool>;
+};
+
+template <QueueType T>
+static bool try_enqueue_job_record(T& queue, JobRecordRef value, uint32_t num_attempts)
+{
+    uint32_t attempts = 0;
+    while (attempts < num_attempts)
+    {
+        if (queue.push(value))
+            return true;
+
+        attempts += 1;
+        std::this_thread::yield();
+    }
+
+    return false;
+}
+
 void JobSystem::enqueue_job_record(const JobRecord& job_record)
 {
+    constexpr uint32_t MAX_ENQUEUE_ATTEMPTS = 128;
+
     const JobAffinity affinity = job_record.affinity;
 
     JobRecordRef job_record_ref{};
@@ -670,7 +670,7 @@ void JobSystem::enqueue_job_record(const JobRecord& job_record)
     {
         WorkerInfo& main_thread_info = m_workers[0];
         MIZU_VERIFY(
-            try_enqueue_job_record(main_thread_info.incoming_queue, job_record_ref, MaxEnqueueAttempts),
+            try_enqueue_job_record(main_thread_info.incoming_queue, job_record_ref, MAX_ENQUEUE_ATTEMPTS),
             "Failed to enqueue job");
     }
     else if (affinity != JobAffinity::Any && affinity != JobAffinity::Main)
@@ -682,7 +682,7 @@ void JobSystem::enqueue_job_record(const JobRecord& job_record)
     {
         WorkerInfo& worker_info = get_thread_worker_info();
         MIZU_VERIFY(
-            try_enqueue_job_record(worker_info.local_queue, job_record_ref, MaxEnqueueAttempts),
+            try_enqueue_job_record(worker_info.local_queue, job_record_ref, MAX_ENQUEUE_ATTEMPTS),
             "Failed to enqueue job");
     }
     else
@@ -690,7 +690,7 @@ void JobSystem::enqueue_job_record(const JobRecord& job_record)
         // Trying to submit from a thread that is not a worker, distribute to random worker via round-robin
         WorkerInfo& worker_info = m_workers[s_external_submission_round_robin++ % m_workers.size()];
         MIZU_VERIFY(
-            try_enqueue_job_record(worker_info.incoming_queue, job_record_ref, MaxEnqueueAttempts),
+            try_enqueue_job_record(worker_info.incoming_queue, job_record_ref, MAX_ENQUEUE_ATTEMPTS),
             "Failed to enqueue job");
     }
 }
