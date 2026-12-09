@@ -353,9 +353,48 @@ struct ShaderResource
 {
     std::string name;
     ShaderBindingInfo binding_info;
-    ShaderResourceType type;
     uint32_t count; // == 0 means no number of elements was specified
     ShaderResourceT value;
+
+    ShaderResourceType get_type() const
+    {
+        if (const auto* texture = std::get_if<ShaderResourceTexture>(&value))
+        {
+            return texture->access == ShaderResourceAccessType::ReadOnly ? ShaderResourceType::TextureSrv
+                                                                         : ShaderResourceType::TextureUav;
+        }
+        else if (std::holds_alternative<ShaderResourceTextureCube>(value))
+        {
+            return ShaderResourceType::TextureSrv;
+        }
+        else if (std::holds_alternative<ShaderResourceConstantBuffer>(value))
+        {
+            return ShaderResourceType::ConstantBuffer;
+        }
+        else if (const auto* structured_buffer = std::get_if<ShaderResourceStructuredBuffer>(&value))
+        {
+            return structured_buffer->access == ShaderResourceAccessType::ReadOnly
+                       ? ShaderResourceType::StructuredBufferSrv
+                       : ShaderResourceType::StructuredBufferUav;
+        }
+        else if (const auto* byte_address_buffer = std::get_if<ShaderResourceByteAddressBuffer>(&value))
+        {
+            return byte_address_buffer->access == ShaderResourceAccessType::ReadOnly
+                       ? ShaderResourceType::ByteAddressBufferSrv
+                       : ShaderResourceType::ByteAddressBufferUav;
+        }
+        else if (std::holds_alternative<ShaderResourceSamplerState>(value))
+        {
+            return ShaderResourceType::SamplerState;
+        }
+        else if (std::holds_alternative<ShaderResourceAccelerationStructure>(value))
+        {
+            return ShaderResourceType::AccelerationStructure;
+        }
+
+        MIZU_UNREACHABLE("Invalid ShaderResourceT");
+        return ShaderResourceType::TextureSrv;
+    }
 };
 
 struct ShaderPushConstant

@@ -32,6 +32,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Engine.Render
     Engine.Core
     mizu_stb
+    nlohmann_json::nlohmann_json
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE MIZU_RENDER_TESTS_REFERENCE_IMAGES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/references")

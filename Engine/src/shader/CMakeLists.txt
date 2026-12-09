@@ -97,4 +97,4 @@ mizu_declare_dependency(
 )
 FetchContent_MakeAvailable(json)
 
-target_link_libraries(${PROJECT_NAME} PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)

@@ -139,13 +139,14 @@ struct PipelineLayoutBuilder
   public:
     void add(const ShaderReflection& reflection, ShaderType stage)
     {
-        for (const ShaderResource& resource : reflection.get_parameters())
+        for (const ShaderResource& resource : reflection.get_resources())
         {
             // If the descriptor set is reserved, don't add it, it's reserved for the rhi to use internally.
             if (resource.binding_info.set == RESERVED_DESCRIPTOR_SET)
                 continue;
 
-            const size_t hash = hash_compute(resource.binding_info.set, resource.binding_info.binding, resource.type);
+            const ShaderResourceType resource_type = resource.get_type();
+            const size_t hash = hash_compute(resource.binding_info.set, resource.binding_info.binding, resource_type);
 
             auto descriptor_array_it = m_descriptor_items_per_set.find(resource.binding_info.set);
             if (descriptor_array_it == m_descriptor_items_per_set.end())
@@ -167,7 +168,7 @@ struct PipelineLayoutBuilder
             const uint32_t binding = resource.binding_info.binding;
             const uint32_t descriptor_count = resource.count == 0 ? BINDLESS_DESCRIPTOR_COUNT : resource.count;
 
-            switch (resource.type)
+            switch (resource_type)
             {
             case ShaderResourceType::TextureSrv:
                 descriptor_array.push_back(DescriptorItem::TextureSrv(binding, descriptor_count, stage));
@@ -204,7 +205,7 @@ struct PipelineLayoutBuilder
             m_hash_to_layout_pos.emplace(hash, descriptor_array.size() - 1);
         }
 
-        for (const ShaderPushConstant& constant : reflection.get_constants())
+        for (const ShaderPushConstant& constant : reflection.get_push_constants())
         {
             const size_t hash = hash_compute(
                 constant.binding_info.set,

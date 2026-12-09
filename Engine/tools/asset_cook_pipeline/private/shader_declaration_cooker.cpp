@@ -290,15 +290,17 @@ void ShaderDeclarationCooker::cook(
 
     if (!result.diagnostics.empty())
     {
-        MIZU_LOG_WARNING("[ShaderCompiler]:\n{}", result.diagnostics);
+        context.reporter.warning("[ShaderCompiler]:\n{}", result.diagnostics);
     }
+
+    const std::vector<uint8_t> reflection_data = result.reflection.dump();
 
     ShaderAssetMetadata metadata{};
     metadata.shader_type = payload->shader_type;
     metadata.set_entry_point(payload->entry_point);
 
     metadata.bytecode_size = result.bytecode.size();
-    metadata.reflection_size = result.reflection.size();
+    metadata.reflection_size = reflection_data.size();
     metadata.bytecode_offset = 0;
     metadata.reflection_offset = metadata.bytecode_size;
 
@@ -314,7 +316,7 @@ void ShaderDeclarationCooker::cook(
     const size_t reflection_offset = data_offset + metadata.reflection_offset;
 
     memcpy(data.data() + bytecode_offset, result.bytecode.data(), metadata.bytecode_size);
-    memcpy(data.data() + reflection_offset, result.reflection.data(), metadata.reflection_size);
+    memcpy(data.data() + reflection_offset, reflection_data.data(), metadata.reflection_size);
 
     const std::string filename =
         std::to_string(get_shader_declaration_cooker_asset_id(request.virtual_path, payload->bytecode_target));

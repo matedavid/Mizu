@@ -101,10 +101,7 @@ bool ShaderManager::load_shader_and_reflection(ShaderAssetHandle handle, ShaderB
     const auto shader = g_render_device->create_shader(desc);
     m_shader_cache.emplace(handle, shader);
 
-    const std::string_view reflection_json{
-        reinterpret_cast<const char*>(reflection_payload.data()), reflection_payload.size()};
-
-    const ShaderReflection reflection(reflection_json);
+    const ShaderReflection reflection = ShaderReflection::parse(reflection_payload);
     m_reflection_cache.emplace(handle, reflection);
 
     return true;

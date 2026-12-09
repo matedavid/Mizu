@@ -14,6 +14,7 @@
 #include "base/platform/platform.h"
 #include "base/reflection/enum_traits.h"
 #include "render_core/definitions/shader_types.h"
+#include "render_core/rhi/shader.h"
 
 #include "mizu_shader_module.h"
 #include "shader/shader_reflection.h"
@@ -72,7 +73,7 @@ struct ShaderCompilerResult
     bool success = false;
 
     std::vector<uint8_t> bytecode{};
-    std::vector<uint8_t> reflection{};
+    ShaderReflection reflection{};
 
     std::string diagnostics{};
 };
@@ -105,11 +106,12 @@ class MIZU_SHADER_API ShaderCompiler
         Slang::ComPtr<slang::IBlob>& diagnostics) const;
     static bool check_error(SlangResult result, Slang::ComPtr<slang::IBlob>& diagnostics, std::string& out_diagnostics);
 
-    std::string get_reflection_info(
+    void get_reflection_info(
         const Slang::ComPtr<slang::IComponentType>& program,
         uint32_t target_idx,
         uint32_t entry_point_idx,
-        const std::unordered_set<std::string>& push_constant_resources) const;
+        const std::unordered_set<std::string>& push_constant_resources,
+        ShaderReflection& out_reflection) const;
     void get_push_constant_reflection_info(
         const Slang::ComPtr<slang::IComponentType>& program,
         std::unordered_set<std::string>& push_constant_resources) const;

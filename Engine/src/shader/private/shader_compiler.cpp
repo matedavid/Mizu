@@ -3,7 +3,6 @@
 #include <array>
 #include <cstring>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <unordered_map>
 
 #include "base/debug/assert.h"
@@ -226,7 +225,7 @@ ShaderCompilerResult ShaderCompiler::compile(
     std::string_view path,
     std::string_view content,
     std::string_view entry_point,
-    [[maybe_unused]] ShaderType type)
+    ShaderType type)
 {
     ShaderCompilerResult result{};
 
@@ -250,12 +249,12 @@ ShaderCompilerResult ShaderCompiler::compile(
     SLANG_CHECK(composed_program->link(linked_program.writeRef(), diagnostics.writeRef()));
 
     const uint32_t target_idx = static_cast<uint32_t>(m_desc.target);
-    const uint32_t entry_point_idx = 0;
+    const uint32_t entry_point_idx = 0; // First entry point, already identified by name
 
     slang::ProgramLayout* layout = linked_program->getLayout(target_idx, diagnostics.writeRef());
     SLANG_CHECK_ERROR_PTR(layout, diagnostics);
 
-    [[maybe_unused]] const SlangStage slang_stage = layout->getEntryPointByIndex(entry_point_idx)->getStage();
+    const SlangStage slang_stage = layout->getEntryPointByIndex(entry_point_idx)->getStage();
     MIZU_ASSERT(
         slang_stage == mizu_shader_type_to_slang_stage(type), "Requested shader type does not match with shader stage");
 
@@ -292,12 +291,7 @@ ShaderCompilerResult ShaderCompiler::compile(
         get_spirv_push_constant_reflection_info(bytecode, push_constant_resources);
     }
 
-    const std::string reflection_info =
-        get_reflection_info(linked_program, target_idx, entry_point_idx, push_constant_resources);
-
-    MIZU_ASSERT(!reflection_info.empty(), "Failed to create reflection info");
-
-    result.success = true;
+    get_reflection_info(linked_program, target_idx, entry_point_idx, push_constant_resources, result.reflection);
 
     if (bytecode && bytecode->getBufferSize() > 0)
     {
@@ -307,10 +301,7 @@ ShaderCompilerResult ShaderCompiler::compile(
         result.bytecode.assign(data_start, data_end);
     }
 
-    if (!reflection_info.empty())
-    {
-        result.reflection.assign(reflection_info.begin(), reflection_info.end());
-    }
+    result.success = true;
 
     return result;
 }
@@ -472,11 +463,12 @@ bool ShaderCompiler::check_error(
     return SLANG_SUCCEEDED(result);
 }
 
-std::string ShaderCompiler::get_reflection_info(
+void ShaderCompiler::get_reflection_info(
     const Slang::ComPtr<slang::IComponentType>& program,
     uint32_t target_idx,
     uint32_t entry_point_idx,
-    const std::unordered_set<std::string>& push_constant_resources) const
+    const std::unordered_set<std::string>& push_constant_resources,
+    ShaderReflection& out_reflection) const
 {
     Slang::ComPtr<slang::IBlob> diagnostics;
 
@@ -489,9 +481,6 @@ std::string ShaderCompiler::get_reflection_info(
     MIZU_ASSERT(layout != nullptr, "Layout is nullptr");
 
     // Parameters
-    std::vector<ShaderResource> parameters;
-    std::vector<ShaderPushConstant> constants;
-
     for (uint32_t parameter_idx = 0; parameter_idx < layout->getParameterCount(); ++parameter_idx)
     {
         slang::VariableLayoutReflection* variable_layout = layout->getParameterByIndex(parameter_idx);
@@ -510,7 +499,7 @@ std::string ShaderCompiler::get_reflection_info(
             constant.binding_info = ShaderBindingInfo{};
             constant.size = static_cast<uint32_t>(type_layout->getElementTypeLayout()->getSize());
 
-            constants.push_back(constant);
+            out_reflection.add_push_constant(constant);
 
             continue;
         }
@@ -544,7 +533,7 @@ std::string ShaderCompiler::get_reflection_info(
             resource.count = 1;
             resource.value = ShaderResourceSamplerState{};
 
-            parameters.push_back(resource);
+            out_reflection.add_resource(resource);
         }
         else if (variable_kind == slang::TypeReflection::Kind::ConstantBuffer)
         {
@@ -555,7 +544,7 @@ std::string ShaderCompiler::get_reflection_info(
                 constant.binding_info = binding_info;
                 constant.size = static_cast<uint32_t>(type_layout->getElementTypeLayout()->getSize());
 
-                constants.push_back(constant);
+                out_reflection.add_push_constant(constant);
             }
             else
             {
@@ -575,7 +564,7 @@ std::string ShaderCompiler::get_reflection_info(
                 resource.count = 1;
                 resource.value = constant_buffer;
 
-                parameters.push_back(resource);
+                out_reflection.add_resource(resource);
             }
         }
         else if (variable_kind == slang::TypeReflection::Kind::Resource)
@@ -625,7 +614,7 @@ std::string ShaderCompiler::get_reflection_info(
 
             resource.count = 1;
 
-            parameters.push_back(resource);
+            out_reflection.add_resource(resource);
         }
         else if (variable_kind == slang::TypeReflection::Kind::Array)
         {
@@ -648,7 +637,7 @@ std::string ShaderCompiler::get_reflection_info(
 
             resource.count = static_cast<uint32_t>(variable_type->getElementCount());
 
-            parameters.push_back(resource);
+            out_reflection.add_resource(resource);
         }
         else
         {
@@ -659,49 +648,57 @@ std::string ShaderCompiler::get_reflection_info(
     // Inputs & Outputs
     slang::EntryPointReflection* entry_point_reflection = layout->getEntryPointByIndex(entry_point_idx);
 
-    const auto get_input_output_reflection_info = [this](
-                                                      slang::VariableLayoutReflection* layout,
-                                                      std::vector<ShaderInputOutput>& out_vector,
-                                                      slang::ParameterCategory category) {
-        if (layout->getTypeLayout()->getKind() == slang::TypeReflection::Kind::Struct)
+    const auto add_input_output = [&](ShaderInputOutput input_output, slang::ParameterCategory category) {
+        if (category == slang::ParameterCategory::VaryingInput)
         {
-            const uint32_t struct_field_count = layout->getTypeLayout()->getFieldCount();
-            for (uint32_t struct_input_idx = 0; struct_input_idx < struct_field_count; ++struct_input_idx)
-            {
-                slang::VariableLayoutReflection* struct_field =
-                    layout->getTypeLayout()->getFieldByIndex(struct_input_idx);
-
-                ShaderInputOutput input_output{};
-                input_output.location = struct_field->getBindingIndex();
-                input_output.primitive = get_primitive_reflection(struct_field);
-
-                if (struct_field->getSemanticName() != nullptr)
-                {
-                    input_output.semantic_name = struct_field->getSemanticName();
-                    input_output.semantic_index = static_cast<uint32_t>(struct_field->getSemanticIndex());
-                }
-
-                out_vector.push_back(input_output);
-            }
+            out_reflection.add_input(std::move(input_output));
         }
-        else if (layout->getTypeLayout()->getParameterCategory() == category)
+        else
         {
-            ShaderInputOutput input_output{};
-            input_output.location = layout->getBindingIndex();
-            input_output.primitive = get_primitive_reflection(layout);
-
-            if (layout->getSemanticName() != nullptr)
-            {
-                input_output.semantic_name = std::format("{}{}", layout->getSemanticName(), layout->getSemanticIndex());
-            }
-
-            out_vector.push_back(input_output);
+            out_reflection.add_output(std::move(input_output));
         }
     };
 
-    // Inputs
-    std::vector<ShaderInputOutput> inputs;
+    const auto get_input_output_reflection_info =
+        [this, &add_input_output](slang::VariableLayoutReflection* layout, slang::ParameterCategory category) {
+            if (layout->getTypeLayout()->getKind() == slang::TypeReflection::Kind::Struct)
+            {
+                const uint32_t struct_field_count = layout->getTypeLayout()->getFieldCount();
+                for (uint32_t struct_input_idx = 0; struct_input_idx < struct_field_count; ++struct_input_idx)
+                {
+                    slang::VariableLayoutReflection* struct_field =
+                        layout->getTypeLayout()->getFieldByIndex(struct_input_idx);
 
+                    ShaderInputOutput input_output{};
+                    input_output.location = struct_field->getBindingIndex();
+                    input_output.primitive = get_primitive_reflection(struct_field);
+
+                    if (struct_field->getSemanticName() != nullptr)
+                    {
+                        input_output.semantic_name = struct_field->getSemanticName();
+                        input_output.semantic_index = static_cast<uint32_t>(struct_field->getSemanticIndex());
+                    }
+
+                    add_input_output(std::move(input_output), category);
+                }
+            }
+            else if (layout->getTypeLayout()->getParameterCategory() == category)
+            {
+                ShaderInputOutput input_output{};
+                input_output.location = layout->getBindingIndex();
+                input_output.primitive = get_primitive_reflection(layout);
+
+                if (layout->getSemanticName() != nullptr)
+                {
+                    input_output.semantic_name =
+                        std::format("{}{}", layout->getSemanticName(), layout->getSemanticIndex());
+                }
+
+                add_input_output(std::move(input_output), category);
+            }
+        };
+
+    // Inputs
     slang::TypeLayoutReflection* input_type_layout = entry_point_reflection->getTypeLayout();
     MIZU_ASSERT(input_type_layout->getKind() == slang::TypeReflection::Kind::Struct, "Input type is not a struct");
 
@@ -709,146 +706,12 @@ std::string ShaderCompiler::get_reflection_info(
     for (uint32_t input_idx = 0; input_idx < input_field_count; ++input_idx)
     {
         slang::VariableLayoutReflection* input_field = input_type_layout->getFieldByIndex(input_idx);
-        get_input_output_reflection_info(input_field, inputs, slang::ParameterCategory::VaryingInput);
+        get_input_output_reflection_info(input_field, slang::ParameterCategory::VaryingInput);
     }
 
     // Outputs
-    std::vector<ShaderInputOutput> outputs;
     get_input_output_reflection_info(
-        entry_point_reflection->getResultVarLayout(), outputs, slang::ParameterCategory::VaryingOutput);
-
-    // Convert into json
-    nlohmann::json output_json;
-
-    constexpr const char* RESOURCE_TYPE_KEY = "resource_type";
-    constexpr const char* ACCESS_TYPE_KEY = "access_type";
-    constexpr const char* BINDING_INFO_KEY = "binding_info";
-
-    nlohmann::json json_parameters;
-    for (const ShaderResource& resource : parameters)
-    {
-        nlohmann::json json_parameter;
-        json_parameter["name"] = resource.name;
-
-        json_parameter[BINDING_INFO_KEY] = {
-            {"set", resource.binding_info.set},
-            {"binding", resource.binding_info.binding},
-        };
-
-        json_parameter["count"] = resource.count;
-
-        if (std::holds_alternative<ShaderResourceTexture>(resource.value))
-        {
-            const ShaderResourceTexture& texture = std::get<ShaderResourceTexture>(resource.value);
-
-            json_parameter[RESOURCE_TYPE_KEY] = "texture";
-            json_parameter[ACCESS_TYPE_KEY] = static_cast<uint32_t>(texture.access);
-        }
-        else if (std::holds_alternative<ShaderResourceTextureCube>(resource.value))
-        {
-            json_parameter[RESOURCE_TYPE_KEY] = "texture_cube";
-        }
-        else if (std::holds_alternative<ShaderResourceStructuredBuffer>(resource.value))
-        {
-            const ShaderResourceStructuredBuffer& structured_buffer =
-                std::get<ShaderResourceStructuredBuffer>(resource.value);
-
-            json_parameter[RESOURCE_TYPE_KEY] = "structured_buffer";
-            json_parameter[ACCESS_TYPE_KEY] = static_cast<uint32_t>(structured_buffer.access);
-        }
-        else if (std::holds_alternative<ShaderResourceByteAddressBuffer>(resource.value))
-        {
-            const ShaderResourceByteAddressBuffer& structured_buffer =
-                std::get<ShaderResourceByteAddressBuffer>(resource.value);
-
-            json_parameter[RESOURCE_TYPE_KEY] = "byte_address_buffer";
-            json_parameter[ACCESS_TYPE_KEY] = static_cast<uint32_t>(structured_buffer.access);
-        }
-        else if (std::holds_alternative<ShaderResourceConstantBuffer>(resource.value))
-        {
-            const ShaderResourceConstantBuffer& constant_buffer =
-                std::get<ShaderResourceConstantBuffer>(resource.value);
-
-            json_parameter[RESOURCE_TYPE_KEY] = "constant_buffer";
-            json_parameter["total_size"] = constant_buffer.total_size;
-
-            nlohmann::json json_members;
-            for (const ShaderPrimitive& member : constant_buffer.members)
-            {
-                nlohmann::json json_member;
-                json_member["name"] = member.name;
-                json_member["type"] = static_cast<uint32_t>(member.type);
-
-                json_members.push_back(json_member);
-            }
-
-            json_parameter["members"] = json_members;
-        }
-        else if (std::holds_alternative<ShaderResourceSamplerState>(resource.value))
-        {
-            json_parameter[RESOURCE_TYPE_KEY] = "sampler_state";
-        }
-        else if (std::holds_alternative<ShaderResourceAccelerationStructure>(resource.value))
-        {
-            json_parameter[RESOURCE_TYPE_KEY] = "acceleration_structure";
-        }
-        else
-        {
-            MIZU_UNREACHABLE("Not implemented or invalid type");
-        }
-
-        json_parameters.push_back(json_parameter);
-    }
-
-    nlohmann::json json_push_constants;
-    for (const ShaderPushConstant& constant : constants)
-    {
-        nlohmann::json json_push_constant;
-
-        json_push_constant["name"] = constant.name;
-        json_push_constant["binding_info"] = {
-            {"set", constant.binding_info.set},
-            {"binding", constant.binding_info.binding},
-        };
-        json_push_constant["size"] = constant.size;
-
-        json_push_constants.push_back(json_push_constant);
-    }
-
-    nlohmann::json json_inputs;
-    for (const ShaderInputOutput& input : inputs)
-    {
-        nlohmann::json json_input;
-
-        json_input["semantic_name"] = input.semantic_name;
-        json_input["semantic_index"] = input.semantic_index;
-        json_input["location"] = input.location;
-        json_input["primitive"] = {
-            {"name", input.primitive.name}, {"type", static_cast<uint32_t>(input.primitive.type)}};
-
-        json_inputs.push_back(json_input);
-    }
-
-    nlohmann::json json_outputs;
-    for (const ShaderInputOutput& output : outputs)
-    {
-        nlohmann::json json_output;
-
-        json_output["semantic_name"] = output.semantic_name;
-        json_output["semantic_index"] = output.semantic_index;
-        json_output["location"] = output.location;
-        json_output["primitive"] = {
-            {"name", output.primitive.name}, {"type", static_cast<uint32_t>(output.primitive.type)}};
-
-        json_outputs.push_back(json_output);
-    }
-
-    output_json["parameters"] = json_parameters;
-    output_json["push_constants"] = json_push_constants;
-    output_json["inputs"] = json_inputs;
-    output_json["outputs"] = json_outputs;
-
-    return output_json.dump(4);
+        entry_point_reflection->getResultVarLayout(), slang::ParameterCategory::VaryingOutput);
 }
 
 void ShaderCompiler::get_push_constant_reflection_info(
