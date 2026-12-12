@@ -18,6 +18,6 @@ class Defer
 
 #define MIZU_DEFER_CONCAT_IMPL(_a, _b) _a##_b
 #define MIZU_DEFER_CONCAT(_a, _b) MIZU_DEFER_CONCAT_IMPL(_a, _b)
-#define MIZU_DEFER(...) ::Mizu::Defer MIZU_DEFER_CONCAT(_defer_, __COUNTER__)(__VA_ARGS__)
+#define MIZU_DEFER(...) ::Mizu::Defer MIZU_DEFER_CONCAT(_defer_, __LINE__)(__VA_ARGS__)
 
 } // namespace Mizu
