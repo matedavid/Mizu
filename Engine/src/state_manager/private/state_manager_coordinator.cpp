@@ -5,7 +5,6 @@
 #include <ranges>
 
 #include "base/debug/logging.h"
-#include "base/utils/hash.h"
 
 namespace Mizu
 {
@@ -56,8 +55,8 @@ void StateManagerCoordinator::register_state_manager(const StateManagerRegistrat
             "Trying to register StateManager with default identifier 'BaseStateManager', could cause conflicts");
     }
 
-    const size_t identifier_hash = hash_compute(builder.m_state_manager->get_identifier());
-    if (m_state_manager_to_infos_pos.contains(identifier_hash))
+    const std::string_view identifier = builder.m_state_manager->get_identifier();
+    if (m_state_manager_to_infos_pos.contains(identifier))
     {
         MIZU_LOG_WARNING(
             "State manager with identifier '{}' is already registered, skipping",
@@ -83,8 +82,7 @@ void StateManagerCoordinator::register_state_manager(const StateManagerRegistrat
 
     for (const IStateManager* input : builder.m_inputs)
     {
-        const size_t input_identifier_hash = hash_compute(input->get_identifier());
-        const auto it = m_state_manager_to_infos_pos.find(input_identifier_hash);
+        const auto it = m_state_manager_to_infos_pos.find(input->get_identifier());
 
         if (it == m_state_manager_to_infos_pos.end())
         {
@@ -102,8 +100,7 @@ void StateManagerCoordinator::register_state_manager(const StateManagerRegistrat
 
     for (const IStateManager* output : builder.m_outputs)
     {
-        const size_t output_identifier_hash = hash_compute(output->get_identifier());
-        const auto it = m_state_manager_to_infos_pos.find(output_identifier_hash);
+        const auto it = m_state_manager_to_infos_pos.find(output->get_identifier());
 
         if (it == m_state_manager_to_infos_pos.end())
         {
@@ -119,7 +116,7 @@ void StateManagerCoordinator::register_state_manager(const StateManagerRegistrat
     }
 
     m_state_manager_infos.push_back(info);
-    m_state_manager_to_infos_pos.insert({identifier_hash, new_state_manager_idx});
+    m_state_manager_to_infos_pos.emplace(std::string{identifier}, new_state_manager_idx);
 
     // Probably overkill, but as registering is probably only done at startup I believe it's safer to do it here
     build();

@@ -82,7 +82,8 @@ struct DescriptorItem
 
 #undef X
 
-    size_t hash() const { return hash_compute(binding, count, stage, type); } // namespace Mizu
+    size_t hash() const { return hash_compute(binding, count, stage, type); }
+    bool operator==(const DescriptorItem&) const = default;
 
     uint32_t binding;
     uint32_t count;
@@ -124,6 +125,7 @@ struct PushConstantItem
     ShaderType stage;
 
     size_t hash() const { return hash_compute(binding, size, stage); }
+    bool operator==(const PushConstantItem&) const = default;
 };
 
 enum class DescriptorSetAllocationType

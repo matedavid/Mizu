@@ -13,6 +13,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Engine.Core 
     Engine.StateManager
     Engine.Render
+    Engine.RenderCore
+    Engine.Shader
+    Engine.Asset
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE Catch2WithMain)

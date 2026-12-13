@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <type_traits>
+#include <typeindex>
 #include <typeinfo>
 #include <unordered_map>
 #include <vector>
@@ -90,13 +91,13 @@ class SceneRendererModuleContainer
         T* mod = new T{};
         mod->init();
 
-        m_modules_map.insert({get_hash<T>(), mod});
+        m_modules_map.insert({std::type_index(typeid(T)), mod});
     }
 
     template <typename T>
     T* get_render_module_opt() const
     {
-        const auto it = m_modules_map.find(get_hash<T>());
+        const auto it = m_modules_map.find(std::type_index(typeid(T)));
         if (it == m_modules_map.end())
             return nullptr;
 
@@ -113,13 +114,7 @@ class SceneRendererModuleContainer
     }
 
   private:
-    std::unordered_map<size_t, SceneRenderModule*> m_modules_map{};
-
-    template <typename T>
-    inline size_t get_hash() const
-    {
-        return typeid(T).hash_code();
-    }
+    std::unordered_map<std::type_index, SceneRenderModule*> m_modules_map{};
 };
 
 } // namespace Mizu

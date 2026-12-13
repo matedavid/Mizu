@@ -21,9 +21,12 @@ class MIZU_RENDER_API SamplerStateCache
     std::shared_ptr<SamplerState> get_sampler_state(const SamplerStateDescription& options);
 
   private:
-    std::unordered_map<size_t, std::shared_ptr<SamplerState>> m_cache;
+    struct DescriptionHasher
+    {
+        size_t operator()(const SamplerStateDescription& desc) const { return desc.hash(); }
+    };
 
-    size_t hash(const SamplerStateDescription& options) const;
+    std::unordered_map<SamplerStateDescription, std::shared_ptr<SamplerState>, DescriptionHasher> m_cache;
 };
 
 MIZU_RENDER_API std::shared_ptr<SamplerState> get_sampler_state(const SamplerStateDescription& desc);

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -66,7 +69,13 @@ class MIZU_STATE_MANAGER_API StateManagerCoordinator
     std::vector<IStateManager*> m_state_managers;
     std::vector<StateManagerInfo> m_state_manager_infos;
 
-    std::unordered_map<size_t, size_t> m_state_manager_to_infos_pos;
+    struct IdentifierHash
+    {
+        using is_transparent = void;
+        size_t operator()(std::string_view identifier) const { return std::hash<std::string_view>{}(identifier); }
+    };
+
+    std::unordered_map<std::string, size_t, IdentifierHash, std::equal_to<>> m_state_manager_to_infos_pos;
 
     void build();
 };

@@ -5,6 +5,7 @@
 
 #include "base/containers/inplace_vector.h"
 #include "base/utils/enum_utils.h"
+#include "base/utils/hash.h"
 
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/shader_types.h"
@@ -46,6 +47,9 @@ struct RasterizationState
         float constant_factor = 1.0f;
         float clamp = 0.0f;
         float slope_factor = 1.0f;
+
+        bool operator==(const DepthBias&) const = default;
+        size_t hash() const { return hash_compute(enabled, constant_factor, clamp, slope_factor); }
     };
 
     bool depth_clamp = false;
@@ -55,6 +59,12 @@ struct RasterizationState
     CullMode cull_mode = CullMode::Back;
     FrontFace front_face = FrontFace::CounterClockwise;
     DepthBias depth_bias{};
+
+    bool operator==(const RasterizationState&) const = default;
+    size_t hash() const
+    {
+        return hash_compute(depth_clamp, rasterizer_discard, polygon_mode, cull_mode, front_face, depth_bias.hash());
+    }
 };
 
 struct DepthStencilState
@@ -81,6 +91,13 @@ struct DepthStencilState
 
     bool stencil_test = false;
     // TODO: Stencil stuff
+
+    bool operator==(const DepthStencilState&) const = default;
+    size_t hash() const
+    {
+        return hash_compute(
+            depth_test, depth_write, depth_compare_op, depth_bounds_test, min_depth_bounds, max_depth_bounds, stencil_test);
+    }
 };
 
 struct ColorBlendState
@@ -144,12 +161,41 @@ struct ColorBlendState
         BlendOperation alpha_blend_op = BlendOperation::Add;
 
         ColorComponentBits color_write_mask = ColorComponentBits::All;
+
+        bool operator==(const AttachmentState&) const = default;
+        size_t hash() const
+        {
+            return hash_compute(
+                blend_enabled,
+                src_color_blend_factor,
+                dst_color_blend_factor,
+                color_blend_op,
+                src_alpha_blend_factor,
+                dst_alpha_blend_factor,
+                alpha_blend_op,
+                color_write_mask);
+        }
     };
 
     Method method = Method::None;
     LogicOperation logic_op = LogicOperation::Clear;
     inplace_vector<AttachmentState, MAX_FRAMEBUFFER_COLOR_ATTACHMENTS + 1> attachments{};
     glm::vec4 blend_constants = glm::vec4{0.0f};
+
+    bool operator==(const ColorBlendState&) const = default;
+    size_t hash() const
+    {
+        size_t h = hash_compute(method, logic_op, attachments.size());
+
+        for (const AttachmentState& attachment : attachments)
+        {
+            hash_combine(h, attachment.hash());
+        }
+
+        hash_combine(h, blend_constants.r, blend_constants.g, blend_constants.b, blend_constants.a);
+
+        return h;
+    }
 };
 
 IMPLEMENT_ENUM_FLAGS_FUNCTIONS(ColorBlendState::ColorComponentBits, ColorBlendState::ColorComponentBitsType);

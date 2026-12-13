@@ -137,9 +137,9 @@ Dx12ImageResourceView Dx12ImageResource::as_rtv(const ImageResourceViewDescripti
         "Trying to create resource view with invalid description for image '{}'",
         m_description.name);
 
-    const size_t hash = hash_compute(desc.hash(), ResourceViewType::RenderTargetView, read_only);
+    const ResourceViewKey key{.description = desc, .read_only = read_only};
 
-    const auto it = m_resource_views.find(hash);
+    const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())
         return it->second;
 
@@ -159,7 +159,7 @@ Dx12ImageResourceView Dx12ImageResource::as_rtv(const ImageResourceViewDescripti
         create_image_rtv(*this, desc, resource_view.handle);
     }
 
-    m_resource_views.emplace(hash, resource_view);
+    m_resource_views.emplace(key, resource_view);
 
     return resource_view;
 }

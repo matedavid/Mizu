@@ -124,9 +124,9 @@ VulkanImageResourceView VulkanImageResource::get_or_create_resource_view(
         "Trying to create resource view with invalid description for image '{}'",
         m_description.name);
 
-    const size_t hash = hash_compute(desc.hash(), type);
+    const ResourceViewKey key{.description = desc, .type = type};
 
-    const auto it = m_resource_views.find(hash);
+    const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())
         return it->second;
 
@@ -136,7 +136,7 @@ VulkanImageResourceView VulkanImageResource::get_or_create_resource_view(
     resource_view.type = type;
     resource_view.handle = create_image_view(*this, desc);
 
-    m_resource_views.emplace(hash, resource_view);
+    m_resource_views.emplace(key, resource_view);
 
     return resource_view;
 }

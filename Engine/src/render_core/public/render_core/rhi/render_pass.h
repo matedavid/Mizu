@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "base/containers/inplace_vector.h"
+#include "base/utils/hash.h"
 
 #include "mizu_render_core_module.h"
 #include "render_core/rhi/image_resource.h"
@@ -32,6 +33,25 @@ struct FramebufferInfo
 {
     inplace_vector<ImageFormat, MAX_FRAMEBUFFER_COLOR_ATTACHMENTS> color_attachments{};
     std::optional<ImageFormat> depth_stencil_attachment{};
+
+    bool operator==(const FramebufferInfo&) const = default;
+    size_t hash() const
+    {
+        size_t h = hash_compute(color_attachments.size());
+
+        for (const ImageFormat format : color_attachments)
+        {
+            hash_combine(h, format);
+        }
+
+        hash_combine(h, depth_stencil_attachment.has_value());
+        if (depth_stencil_attachment.has_value())
+        {
+            hash_combine(h, *depth_stencil_attachment);
+        }
+
+        return h;
+    }
 };
 
 struct FramebufferAttachment

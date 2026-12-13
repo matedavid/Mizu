@@ -19,115 +19,53 @@ PipelineCache& PipelineCache::get()
 void PipelineCache::reset()
 {
     const std::lock_guard lock{m_mutex};
-    m_cache.clear();
+
+    m_graphics_cache.clear();
+    m_compute_cache.clear();
+    m_ray_tracing_cache.clear();
 }
 
-std::shared_ptr<Pipeline> PipelineCache::insert(size_t hash, std::shared_ptr<Pipeline> pipeline)
+template <typename MapT, typename KeyT>
+static std::shared_ptr<Pipeline> find_in_cache(const MapT& cache, const KeyT& key)
+{
+    const auto it = cache.find(key);
+    return it != cache.end() ? it->second : nullptr;
+}
+
+std::shared_ptr<Pipeline> PipelineCache::insert(const GraphicsPipelineKey& key, std::shared_ptr<Pipeline> pipeline)
 {
     const std::lock_guard lock{m_mutex};
-    return m_cache.emplace(hash, std::move(pipeline)).first->second;
+    return m_graphics_cache.emplace(key, std::move(pipeline)).first->second;
 }
 
-std::shared_ptr<Pipeline> PipelineCache::find(size_t hash) const
+std::shared_ptr<Pipeline> PipelineCache::insert(const ComputePipelineKey& key, std::shared_ptr<Pipeline> pipeline)
 {
     const std::lock_guard lock{m_mutex};
-
-    const auto it = m_cache.find(hash);
-    return it != m_cache.end() ? it->second : nullptr;
+    return m_compute_cache.emplace(key, std::move(pipeline)).first->second;
 }
 
-size_t PipelineCache::get_graphics_pipeline_hash(
-    size_t vertex_hash,
-    size_t fragment_hash,
-    const RasterizationState& raster,
-    const DepthStencilState& depth_stencil,
-    const ColorBlendState& color_blend,
-    const FramebufferInfo& framebuffer_info)
+std::shared_ptr<Pipeline> PipelineCache::insert(const RayTracingPipelineKey& key, std::shared_ptr<Pipeline> pipeline)
 {
-    size_t h = 0;
-
-    // Shaders
-    hash_combine(h, vertex_hash);
-    hash_combine(h, fragment_hash);
-
-    // Rasterization state
-    {
-        hash_combine(h, raster.rasterizer_discard);
-        hash_combine(h, raster.polygon_mode);
-        hash_combine(h, raster.cull_mode);
-        hash_combine(h, raster.front_face);
-
-        hash_combine(h, raster.depth_clamp);
-        hash_combine(h, raster.depth_bias.enabled);
-        hash_combine(h, raster.depth_bias.constant_factor);
-        hash_combine(h, raster.depth_bias.clamp);
-        hash_combine(h, raster.depth_bias.slope_factor);
-    }
-
-    // Depth stencil state
-    {
-        hash_combine(h, depth_stencil.depth_test);
-        hash_combine(h, depth_stencil.depth_write);
-        hash_combine(h, depth_stencil.depth_compare_op);
-
-        hash_combine(h, depth_stencil.depth_bounds_test);
-        hash_combine(h, depth_stencil.min_depth_bounds);
-        hash_combine(h, depth_stencil.max_depth_bounds);
-
-        hash_combine(h, depth_stencil.stencil_test);
-    }
-
-    // Color blend state
-    {
-        hash_combine(h, color_blend.method);
-        hash_combine(h, color_blend.logic_op);
-
-        for (const ColorBlendState::AttachmentState& attachment : color_blend.attachments)
-        {
-            hash_combine(h, attachment.blend_enabled);
-            hash_combine(h, attachment.src_color_blend_factor);
-            hash_combine(h, attachment.dst_color_blend_factor);
-            hash_combine(h, attachment.color_blend_op);
-            hash_combine(h, attachment.src_alpha_blend_factor);
-            hash_combine(h, attachment.dst_alpha_blend_factor);
-            hash_combine(h, attachment.alpha_blend_op);
-            hash_combine(h, attachment.color_write_mask);
-        }
-
-        hash_combine(h, color_blend.blend_constants.r);
-        hash_combine(h, color_blend.blend_constants.g);
-        hash_combine(h, color_blend.blend_constants.b);
-        hash_combine(h, color_blend.blend_constants.a);
-    }
-
-    // Framebuffer
-    {
-        for (const ImageFormat format : framebuffer_info.color_attachments)
-        {
-            hash_combine(h, format);
-        }
-
-        if (framebuffer_info.depth_stencil_attachment.has_value())
-        {
-            hash_combine(h, *framebuffer_info.depth_stencil_attachment);
-        }
-    }
-
-    return h;
+    const std::lock_guard lock{m_mutex};
+    return m_ray_tracing_cache.emplace(key, std::move(pipeline)).first->second;
 }
 
-size_t PipelineCache::get_compute_pipeline_hash(size_t compute_hash)
+std::shared_ptr<Pipeline> PipelineCache::find(const GraphicsPipelineKey& key) const
 {
-    return compute_hash;
+    const std::lock_guard lock{m_mutex};
+    return find_in_cache(m_graphics_cache, key);
 }
 
-size_t PipelineCache::get_ray_tracing_pipeline_hash(
-    size_t raygen_hash,
-    size_t miss_hash,
-    size_t hit_group_hash,
-    uint32_t max_ray_recursion_depth)
+std::shared_ptr<Pipeline> PipelineCache::find(const ComputePipelineKey& key) const
 {
-    return hash_compute(raygen_hash, miss_hash, hit_group_hash, max_ray_recursion_depth);
+    const std::lock_guard lock{m_mutex};
+    return find_in_cache(m_compute_cache, key);
+}
+
+std::shared_ptr<Pipeline> PipelineCache::find(const RayTracingPipelineKey& key) const
+{
+    const std::lock_guard lock{m_mutex};
+    return find_in_cache(m_ray_tracing_cache, key);
 }
 
 static constexpr size_t MAX_VERTEX_INPUTS = 10;
@@ -146,7 +84,11 @@ struct PipelineLayoutBuilder
                 continue;
 
             const ShaderResourceType resource_type = resource.get_type();
-            const size_t hash = hash_compute(resource.binding_info.set, resource.binding_info.binding, resource_type);
+            const DescriptorBindingKey binding_key{
+                .set = resource.binding_info.set,
+                .binding = resource.binding_info.binding,
+                .type = resource_type,
+            };
 
             auto descriptor_array_it = m_descriptor_items_per_set.find(resource.binding_info.set);
             if (descriptor_array_it == m_descriptor_items_per_set.end())
@@ -156,8 +98,8 @@ struct PipelineLayoutBuilder
 
             DescriptorItemArray& descriptor_array = descriptor_array_it->second;
 
-            const auto layout_pos_it = m_hash_to_layout_pos.find(hash);
-            if (layout_pos_it != m_hash_to_layout_pos.end())
+            const auto layout_pos_it = m_descriptor_to_layout_pos.find(binding_key);
+            if (layout_pos_it != m_descriptor_to_layout_pos.end())
             {
                 const size_t idx = layout_pos_it->second;
                 descriptor_array[idx].stage |= stage;
@@ -202,19 +144,19 @@ struct PipelineLayoutBuilder
                 break;
             }
 
-            m_hash_to_layout_pos.emplace(hash, descriptor_array.size() - 1);
+            m_descriptor_to_layout_pos.emplace(binding_key, descriptor_array.size() - 1);
         }
 
         for (const ShaderPushConstant& constant : reflection.get_push_constants())
         {
-            const size_t hash = hash_compute(
-                constant.binding_info.set,
-                constant.binding_info.binding,
-                ShaderResourceType::PushConstant,
-                constant.size);
+            const PushConstantKey push_constant_key{
+                .set = constant.binding_info.set,
+                .binding = constant.binding_info.binding,
+                .size = constant.size,
+            };
 
-            const auto layout_pos_it = m_hash_to_layout_pos.find(hash);
-            if (layout_pos_it != m_hash_to_layout_pos.end())
+            const auto layout_pos_it = m_push_constant_to_layout_pos.find(push_constant_key);
+            if (layout_pos_it != m_push_constant_to_layout_pos.end())
             {
                 const size_t idx = layout_pos_it->second;
                 m_push_constants[idx].stage |= stage;
@@ -224,7 +166,7 @@ struct PipelineLayoutBuilder
 
             m_push_constants.push_back(
                 PushConstantItem{.binding = constant.binding_info.binding, .size = constant.size, .stage = stage});
-            m_hash_to_layout_pos.emplace(hash, m_push_constants.size() - 1);
+            m_push_constant_to_layout_pos.emplace(push_constant_key, m_push_constants.size() - 1);
         }
     }
 
@@ -262,7 +204,37 @@ struct PipelineLayoutBuilder
     }
 
   private:
-    std::unordered_map<size_t, size_t> m_hash_to_layout_pos;
+    struct DescriptorBindingKey
+    {
+        uint32_t set;
+        uint32_t binding;
+        ShaderResourceType type;
+
+        bool operator==(const DescriptorBindingKey&) const = default;
+        size_t hash() const { return hash_compute(set, binding, type); }
+    };
+
+    struct PushConstantKey
+    {
+        uint32_t set;
+        uint32_t binding;
+        uint32_t size;
+
+        bool operator==(const PushConstantKey&) const = default;
+        size_t hash() const { return hash_compute(set, binding, size); }
+    };
+
+    struct KeyHasher
+    {
+        template <typename KeyT>
+        size_t operator()(const KeyT& key) const
+        {
+            return key.hash();
+        }
+    };
+
+    std::unordered_map<DescriptorBindingKey, size_t, KeyHasher> m_descriptor_to_layout_pos;
+    std::unordered_map<PushConstantKey, size_t, KeyHasher> m_push_constant_to_layout_pos;
 
     using DescriptorItemArray = inplace_vector<DescriptorItem, MAX_DESCRIPTOR_ITEMS>;
     std::unordered_map<uint32_t, DescriptorItemArray> m_descriptor_items_per_set;
@@ -270,10 +242,9 @@ struct PipelineLayoutBuilder
     inplace_vector<PushConstantItem, MAX_PUSH_CONSTANTS> m_push_constants;
 };
 
-static size_t get_shader_instance_hash(const ShaderInstance& instance)
+static ShaderAssetHandle get_optional_shader_handle(const std::optional<ShaderInstance>& instance)
 {
-    const ShaderAssetHandle handle = get_shader_declaration_asset_handle(instance);
-    return handle.get_id();
+    return instance.has_value() ? get_shader_declaration_asset_handle(*instance) : ShaderAssetHandle{};
 }
 
 std::shared_ptr<Pipeline> get_graphics_pipeline(
@@ -310,14 +281,17 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
     const ColorBlendState& color_blend,
     const FramebufferInfo& framebuffer_info)
 {
-    const size_t vertex_hash = vertex.get_id();
-    const size_t fragment_hash = fragment.get_id();
-
-    const size_t pipeline_hash = PipelineCache::get_graphics_pipeline_hash(
-        vertex_hash, fragment_hash, raster, depth_stencil, color_blend, framebuffer_info);
+    const GraphicsPipelineKey key{
+        .vertex = vertex,
+        .fragment = fragment,
+        .raster = raster,
+        .depth_stencil = depth_stencil,
+        .color_blend = color_blend,
+        .framebuffer = framebuffer_info,
+    };
 
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(pipeline_hash); cached != nullptr)
+    if (const auto cached = cache.find(key); cached != nullptr)
     {
         return cached;
     }
@@ -368,7 +342,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
         desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
         "Fragment shader must be ShaderType::Fragment");
 
-    return cache.insert(pipeline_hash, g_render_device->create_pipeline(desc));
+    return cache.insert(key, g_render_device->create_pipeline(desc));
 }
 
 std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderDeclaration& compute_shader)
@@ -380,10 +354,10 @@ std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
 {
     MIZU_ASSERT(compute.type == ShaderType::Compute, "Compute shader must be ShaderType::Compute");
 
-    const size_t pipeline_hash = PipelineCache::get_compute_pipeline_hash(get_shader_instance_hash(compute));
+    const ComputePipelineKey key{.compute = get_shader_declaration_asset_handle(compute)};
 
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(pipeline_hash); cached != nullptr)
+    if (const auto cached = cache.find(key); cached != nullptr)
     {
         return cached;
     }
@@ -402,7 +376,7 @@ std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
     desc.compute_shader = get_shader(compute);
     desc.layout = builder.create_pipeline_layout_handle();
 
-    return cache.insert(pipeline_hash, g_render_device->create_pipeline(desc));
+    return cache.insert(key, g_render_device->create_pipeline(desc));
 }
 
 // std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
@@ -465,38 +439,27 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
     }
 #endif
 
-    const size_t raygen_hash = get_shader_instance_hash(raygen);
+    RayTracingPipelineKey key{};
+    key.raygen = get_shader_declaration_asset_handle(raygen);
+    key.max_ray_recursion_depth = max_ray_recursion_depth;
 
-    size_t miss_hash = 0;
     for (const ShaderInstance& m : miss)
     {
-        hash_combine(miss_hash, get_shader_instance_hash(m));
+        key.miss.push_back(get_shader_declaration_asset_handle(m));
     }
 
-    size_t hit_group_hash = 0;
     for (const ShaderHitGroupInstance& hg : hit_groups)
     {
-        if (hg.closest_hit.has_value())
-        {
-            hash_combine(hit_group_hash, get_shader_instance_hash(*hg.closest_hit));
-        }
-
-        if (hg.any_hit.has_value())
-        {
-            hash_combine(hit_group_hash, get_shader_instance_hash(*hg.any_hit));
-        }
-
-        if (hg.intersection.has_value())
-        {
-            hash_combine(hit_group_hash, get_shader_instance_hash(*hg.intersection));
-        }
+        key.hit_groups.push_back(
+            RayTracingPipelineKey::HitGroup{
+                .closest_hit = get_optional_shader_handle(hg.closest_hit),
+                .any_hit = get_optional_shader_handle(hg.any_hit),
+                .intersection = get_optional_shader_handle(hg.intersection),
+            });
     }
 
-    const size_t pipeline_hash =
-        PipelineCache::get_ray_tracing_pipeline_hash(raygen_hash, miss_hash, hit_group_hash, max_ray_recursion_depth);
-
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(pipeline_hash); cached != nullptr)
+    if (const auto cached = cache.find(key); cached != nullptr)
     {
         return cached;
     }
@@ -569,7 +532,7 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
     desc.layout = builder.create_pipeline_layout_handle();
     desc.max_ray_recursion_depth = max_ray_recursion_depth;
 
-    return cache.insert(pipeline_hash, g_render_device->create_pipeline(desc));
+    return cache.insert(key, g_render_device->create_pipeline(desc));
 }
 
 } // namespace Mizu

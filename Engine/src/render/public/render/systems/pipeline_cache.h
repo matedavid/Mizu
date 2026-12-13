@@ -5,6 +5,8 @@
 #include <unordered_map>
 
 #include "asset/asset_handle.h"
+#include "base/containers/inplace_vector.h"
+#include "base/utils/hash.h"
 #include "render_core/rhi/pipeline.h"
 #include "shader/shader_declaration.h"
 
@@ -13,6 +15,69 @@
 namespace Mizu
 {
 
+struct GraphicsPipelineKey
+{
+    ShaderAssetHandle vertex;
+    ShaderAssetHandle fragment;
+
+    RasterizationState raster;
+    DepthStencilState depth_stencil;
+    ColorBlendState color_blend;
+    FramebufferInfo framebuffer;
+
+    bool operator==(const GraphicsPipelineKey&) const = default;
+    size_t hash() const
+    {
+        return hash_compute(
+            vertex, fragment, raster.hash(), depth_stencil.hash(), color_blend.hash(), framebuffer.hash());
+    }
+};
+
+struct ComputePipelineKey
+{
+    ShaderAssetHandle compute;
+
+    bool operator==(const ComputePipelineKey&) const = default;
+    size_t hash() const { return hash_compute(compute); }
+};
+
+struct RayTracingPipelineKey
+{
+    static constexpr size_t MAX_SHADERS = RayTracingPipelineDescription::MAX_VARIABLE_NUM_SHADERS;
+
+    struct HitGroup
+    {
+        ShaderAssetHandle closest_hit;
+        ShaderAssetHandle any_hit;
+        ShaderAssetHandle intersection;
+
+        bool operator==(const HitGroup&) const = default;
+    };
+
+    ShaderAssetHandle raygen;
+    inplace_vector<ShaderAssetHandle, MAX_SHADERS> miss;
+    inplace_vector<HitGroup, MAX_SHADERS> hit_groups;
+    uint32_t max_ray_recursion_depth = 0;
+
+    bool operator==(const RayTracingPipelineKey&) const = default;
+    size_t hash() const
+    {
+        size_t h = hash_compute(raygen, max_ray_recursion_depth, miss.size(), hit_groups.size());
+
+        for (const ShaderAssetHandle& m : miss)
+        {
+            hash_combine(h, m);
+        }
+
+        for (const HitGroup& hg : hit_groups)
+        {
+            hash_combine(h, hg.closest_hit, hg.any_hit, hg.intersection);
+        }
+
+        return h;
+    }
+};
+
 class MIZU_RENDER_API PipelineCache
 {
   public:
@@ -20,28 +85,31 @@ class MIZU_RENDER_API PipelineCache
 
     void reset();
 
-    std::shared_ptr<Pipeline> insert(size_t hash, std::shared_ptr<Pipeline> pipeline);
-    std::shared_ptr<Pipeline> find(size_t hash) const;
+    std::shared_ptr<Pipeline> insert(const GraphicsPipelineKey& key, std::shared_ptr<Pipeline> pipeline);
+    std::shared_ptr<Pipeline> insert(const ComputePipelineKey& key, std::shared_ptr<Pipeline> pipeline);
+    std::shared_ptr<Pipeline> insert(const RayTracingPipelineKey& key, std::shared_ptr<Pipeline> pipeline);
 
-    static size_t get_graphics_pipeline_hash(
-        size_t vertex_hash,
-        size_t fragment_hash,
-        const RasterizationState& raster,
-        const DepthStencilState& depth_stencil,
-        const ColorBlendState& color_blend,
-        const FramebufferInfo& framebuffer_info);
-
-    static size_t get_compute_pipeline_hash(size_t compute_hash);
-
-    static size_t get_ray_tracing_pipeline_hash(
-        size_t raygen_hash,
-        size_t miss_hash,
-        size_t hit_group_hash,
-        uint32_t max_ray_recursion_depth);
+    std::shared_ptr<Pipeline> find(const GraphicsPipelineKey& key) const;
+    std::shared_ptr<Pipeline> find(const ComputePipelineKey& key) const;
+    std::shared_ptr<Pipeline> find(const RayTracingPipelineKey& key) const;
 
   private:
+    struct KeyHasher
+    {
+        template <typename KeyT>
+        size_t operator()(const KeyT& key) const
+        {
+            return key.hash();
+        }
+    };
+
+    template <typename KeyT>
+    using CacheMap = std::unordered_map<KeyT, std::shared_ptr<Pipeline>, KeyHasher>;
+
     mutable std::mutex m_mutex;
-    std::unordered_map<size_t, std::shared_ptr<Pipeline>> m_cache;
+    CacheMap<GraphicsPipelineKey> m_graphics_cache;
+    CacheMap<ComputePipelineKey> m_compute_cache;
+    CacheMap<RayTracingPipelineKey> m_ray_tracing_cache;
 };
 
 MIZU_RENDER_API std::shared_ptr<Pipeline> get_graphics_pipeline(

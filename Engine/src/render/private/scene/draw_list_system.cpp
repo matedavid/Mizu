@@ -36,34 +36,6 @@ struct DrawIndexPushConstant
     uint32_t draw_index;
 };
 
-#if MIZU_DEBUG
-
-bool framebuffer_info_equal(const FramebufferInfo& a, const FramebufferInfo& b)
-{
-    if (a.depth_stencil_attachment != b.depth_stencil_attachment)
-        return false;
-
-    if (a.color_attachments.size() != b.color_attachments.size())
-        return false;
-
-    for (size_t i = 0; i < a.color_attachments.size(); ++i)
-    {
-        if (a.color_attachments[i] != b.color_attachments[i])
-            return false;
-    }
-
-    return true;
-}
-
-#endif
-
-size_t get_raster_state_hash(const RasterState& state, const FramebufferInfo& framebuffer_info)
-{
-    // TODO: Using 0 for shader handles here because we want the hash to only contain the raster state.
-    return PipelineCache::get_graphics_pipeline_hash(
-        0, 0, state.rasterization, state.depth_stencil, state.color_blend, framebuffer_info);
-}
-
 } // namespace
 
 DrawListSystem::DrawListSystem(RenderScene& render_scene, const MeshStreamingPool& mesh_streaming_pool)
@@ -131,7 +103,8 @@ DrawListHandle DrawListSystem::create_draw_list(const DrawListRequest& request)
         .lod_bias = request.lod_bias,
         .filter_required = filter.required,
         .filter_excluded = filter.excluded,
-        .raster_state_hash = get_raster_state_hash(request.state, request.targets),
+        .raster_state = request.state,
+        .targets = request.targets,
     };
 
     const size_t hash = key.hash();
@@ -304,7 +277,7 @@ void DrawListSystem::dispatch_draw_list(
 
 #if MIZU_DEBUG
     MIZU_ASSERT(
-        framebuffer_info_equal(info.framebuffer_info, list.targets),
+        info.framebuffer_info == list.targets,
         "Draw list '{}' was created with targets that do not match the render pass it is dispatched into",
         list.raster_pass->name());
 #endif

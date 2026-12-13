@@ -24,10 +24,7 @@ struct BufferResourceViewDescription
     uint64_t size = 0;
     uint32_t stride = 0;
 
-    bool operator==(const BufferResourceViewDescription& other) const
-    {
-        return offset == other.offset && size == other.size && stride == other.stride;
-    }
+    bool operator==(const BufferResourceViewDescription&) const = default;
 
     size_t hash() const
     {
@@ -54,11 +51,7 @@ struct ImageResourceViewDescription
     uint32_t layer_count = 1;
     std::optional<ImageFormat> override_format = std::nullopt;
 
-    bool operator==(const ImageResourceViewDescription& other) const
-    {
-        return mip_base == other.mip_base && mip_count == other.mip_count && layer_base == other.layer_base
-               && layer_count == other.layer_count && override_format == other.override_format;
-    }
+    bool operator==(const ImageResourceViewDescription&) const = default;
 
     size_t hash() const
     {

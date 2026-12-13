@@ -25,6 +25,9 @@ struct RasterState
     RasterizationState rasterization{};
     DepthStencilState depth_stencil{};
     ColorBlendState color_blend{};
+
+    bool operator==(const RasterState&) const = default;
+    size_t hash() const { return hash_compute(rasterization.hash(), depth_stencil.hash(), color_blend.hash()); }
 };
 
 struct RasterShaders
@@ -175,23 +178,21 @@ struct DrawListKey
     uint8_t lod_bias = 0;
     DrawableFlags filter_required = DrawableFlags::None;
     DrawableFlags filter_excluded = DrawableFlags::None;
-    size_t raster_state_hash = 0;
+    RasterState raster_state{};
+    FramebufferInfo targets{};
 
-    bool operator==(const DrawListKey& other) const
-    {
-        // clang-format off
-        return visibility_idx    == other.visibility_idx
-            && view_count        == other.view_count
-            && lod_bias          == other.lod_bias
-            && filter_required   == other.filter_required
-            && filter_excluded   == other.filter_excluded
-            && raster_state_hash == other.raster_state_hash;
-        // clang-format on
-    }
+    bool operator==(const DrawListKey&) const = default;
 
     size_t hash() const
     {
-        return hash_compute(visibility_idx, view_count, lod_bias, filter_required, filter_excluded, raster_state_hash);
+        return hash_compute(
+            visibility_idx,
+            view_count,
+            lod_bias,
+            filter_required,
+            filter_excluded,
+            raster_state.hash(),
+            targets.hash());
     }
 };
 

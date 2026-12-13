@@ -2,6 +2,8 @@
 
 #include <memory>
 
+#include "base/utils/hash.h"
+
 #include "mizu_render_core_module.h"
 
 namespace Mizu
@@ -46,6 +48,20 @@ struct SamplerStateDescription
     float max_lod = SAMPLER_LOD_NO_CLAMP;
 
     BorderColor border_color = BorderColor::FloatTransparentBlack;
+
+    bool operator==(const SamplerStateDescription&) const = default;
+    size_t hash() const
+    {
+        return hash_compute(
+            minification_filter,
+            magnification_filter,
+            address_mode_u,
+            address_mode_v,
+            address_mode_w,
+            min_lod,
+            max_lod,
+            border_color);
+    }
 };
 
 class SamplerState

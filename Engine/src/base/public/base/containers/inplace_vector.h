@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <iterator>
 #include <limits>
@@ -288,6 +289,11 @@ class inplace_vector
 
     constexpr std::span<T> as_span() { return *this; }
     constexpr std::span<const T> as_span() const { return *this; }
+
+    friend bool operator==(const inplace_vector& a, const inplace_vector& b)
+    {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end());
+    }
 
   private:
     using difference_type = typename Iterator::difference_type;

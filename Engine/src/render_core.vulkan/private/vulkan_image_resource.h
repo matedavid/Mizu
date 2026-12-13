@@ -2,7 +2,9 @@
 
 #include <unordered_map>
 
+#include "base/utils/hash.h"
 #include "render_core/rhi/image_resource.h"
+#include "render_core/rhi/resource_view.h"
 
 #include "vulkan_core.h"
 #include "vulkan_gpu_heap.h"
@@ -70,7 +72,20 @@ class VulkanImageResource : public ImageResource
     ImageDescription m_description{};
     bool m_owns_resources = true;
 
-    std::unordered_map<size_t, VulkanImageResourceView> m_resource_views;
+    struct ResourceViewKey
+    {
+        ImageResourceViewDescription description;
+        ResourceViewType type;
+
+        bool operator==(const ResourceViewKey&) const = default;
+    };
+
+    struct ResourceViewKeyHasher
+    {
+        size_t operator()(const ResourceViewKey& key) const { return hash_compute(key.description.hash(), key.type); }
+    };
+
+    std::unordered_map<ResourceViewKey, VulkanImageResourceView, ResourceViewKeyHasher> m_resource_views;
 
     void init_memory_requirements();
     VulkanImageResourceView get_or_create_resource_view(

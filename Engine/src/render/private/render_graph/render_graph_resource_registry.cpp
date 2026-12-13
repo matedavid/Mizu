@@ -14,41 +14,27 @@ namespace Mizu
 
 static constexpr size_t MAX_FRAMES_NON_USED_BEFORE_PURGE = 20;
 
-static size_t hash_buffer_desc(const BufferDescription& desc, const MemoryPlacement& placement)
+size_t RenderGraphResourceRegistry::BufferCacheKey::hash() const
 {
-    size_t hash = 0;
-
-    hash_combine(hash, desc.size);
-    hash_combine(hash, desc.stride);
-    hash_combine(hash, desc.usage);
-    hash_combine(hash, desc.sharing_mode);
-    hash_combine(hash, desc.queue_families.to_ulong());
-
-    hash_combine(hash, placement.heap);
-    hash_combine(hash, placement.offset);
-
-    return hash;
+    return hash_compute(size, stride, usage, sharing_mode, queue_families, heap, offset);
 }
 
-static size_t hash_image_desc(const ImageDescription& desc, const MemoryPlacement& placement)
+size_t RenderGraphResourceRegistry::ImageCacheKey::hash() const
 {
-    size_t hash = 0;
-
-    hash_combine(hash, desc.width);
-    hash_combine(hash, desc.height);
-    hash_combine(hash, desc.depth);
-    hash_combine(hash, desc.type);
-    hash_combine(hash, desc.format);
-    hash_combine(hash, desc.usage);
-    hash_combine(hash, desc.sharing_mode);
-    hash_combine(hash, desc.queue_families.to_ulong());
-    hash_combine(hash, desc.num_mips);
-    hash_combine(hash, desc.num_layers);
-
-    hash_combine(hash, placement.heap);
-    hash_combine(hash, placement.offset);
-
-    return hash;
+    return hash_compute(
+        width,
+        height,
+        depth,
+        type,
+        format,
+        usage,
+        flags,
+        sharing_mode,
+        queue_families,
+        num_mips,
+        num_layers,
+        heap,
+        offset);
 }
 
 RenderGraphResourceRegistry::RenderGraphResourceRegistry(bool deferred_deletion)
@@ -62,9 +48,17 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
     uint64_t offset)
 {
     const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
-    const size_t hash = hash_buffer_desc(desc, placement);
+    const BufferCacheKey key{
+        .size = desc.size,
+        .stride = desc.stride,
+        .usage = desc.usage,
+        .sharing_mode = desc.sharing_mode,
+        .queue_families = desc.queue_families.to_ulong(),
+        .heap = placement.heap,
+        .offset = placement.offset,
+    };
 
-    auto it = m_buffer_cache.find(hash);
+    auto it = m_buffer_cache.find(key);
     if (it == m_buffer_cache.end())
     {
         BufferResourceInfo resource_info{};
@@ -72,7 +66,7 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_buffer(desc, placement);
 
-        it = m_buffer_cache.insert({hash, resource_info}).first;
+        it = m_buffer_cache.insert({key, resource_info}).first;
     }
 
     it->second.frames_non_used = 0;
@@ -86,9 +80,23 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     uint64_t offset)
 {
     const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
-    const size_t hash = hash_image_desc(desc, placement);
+    const ImageCacheKey key{
+        .width = desc.width,
+        .height = desc.height,
+        .depth = desc.depth,
+        .type = desc.type,
+        .format = desc.format,
+        .usage = desc.usage,
+        .flags = desc.flags,
+        .sharing_mode = desc.sharing_mode,
+        .queue_families = desc.queue_families.to_ulong(),
+        .num_mips = desc.num_mips,
+        .num_layers = desc.num_layers,
+        .heap = placement.heap,
+        .offset = placement.offset,
+    };
 
-    auto it = m_image_cache.find(hash);
+    auto it = m_image_cache.find(key);
     if (it == m_image_cache.end())
     {
         ImageResourceInfo resource_info{};
@@ -96,7 +104,7 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_image(desc, placement);
 
-        it = m_image_cache.insert({hash, resource_info}).first;
+        it = m_image_cache.insert({key, resource_info}).first;
     }
 
     it->second.frames_non_used = 0;
@@ -104,12 +112,12 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     return it->second.resource;
 }
 
-template <typename ResourceT>
-static void purge_resources(std::unordered_map<size_t, ResourceT>& cache, bool force, bool deferred_deletion)
+template <typename CacheT>
+static void purge_resources(CacheT& cache, bool force, bool deferred_deletion)
 {
     for (auto it = cache.begin(); it != cache.end();)
     {
-        ResourceT& info = it->second;
+        auto& info = it->second;
 
         if (info.frames_non_used > MAX_FRAMES_NON_USED_BEFORE_PURGE || force)
         {
