@@ -90,12 +90,6 @@ class MaterialSystem
         uint32_t refcount = 0;
     };
 
-    struct PendingBindlessWrite
-    {
-        uint32_t bindless_slot = 0;
-        ImageResourceView view{};
-    };
-
     struct RetiredBindlessSlot
     {
         uint32_t bindless_slot = 0;
@@ -104,7 +98,9 @@ class MaterialSystem
 
     // One bindless descriptor set per frame in flight
     std::vector<std::shared_ptr<DescriptorSet>> m_bindless_texture_descriptor_sets{};
-    std::vector<std::vector<PendingBindlessWrite>> m_pending_bindless_writes{};
+    // Pending writes per frame in flight, from bindless slot to view. Only the latest view of each slot is kept,
+    // because the image of an older one could have been destroyed before its write is applied.
+    std::vector<std::unordered_map<uint32_t, ImageResourceView>> m_pending_bindless_writes{};
 
     std::vector<uint32_t> m_free_bindless_slots{};
     std::vector<RetiredBindlessSlot> m_retired_bindless_slots{};
