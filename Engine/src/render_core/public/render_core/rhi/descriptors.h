@@ -6,7 +6,8 @@
 #include <span>
 #include <variant>
 
-#include "base/types/uuid.h"
+#include "base/containers/inplace_vector.h"
+#include "base/utils/hash.h"
 
 #include "render_core/definitions/shader_types.h"
 #include "render_core/rhi/resource_view.h"
@@ -175,11 +176,68 @@ struct DescriptorSetLayoutDescription
 
 constexpr uint32_t MAX_DESCRIPTOR_SET_COUNT = 6;
 constexpr uint32_t RESERVED_DESCRIPTOR_SET = MAX_DESCRIPTOR_SET_COUNT;
+constexpr uint32_t MAX_DESCRIPTOR_ITEMS_PER_SET = 32;
 
 struct PipelineLayoutDescription
 {
     std::span<DescriptorSetLayoutHandle> set_layouts;
     std::optional<PushConstantItem> push_constant;
+};
+
+struct DescriptorSetLayoutKey
+{
+    inplace_vector<DescriptorItem, MAX_DESCRIPTOR_ITEMS_PER_SET> items;
+
+    bool operator==(const DescriptorSetLayoutKey&) const = default;
+
+    size_t hash() const
+    {
+        size_t h = 0;
+        for (const DescriptorItem& item : items)
+            hash_combine(h, item.hash());
+
+        return h;
+    }
+};
+
+struct PipelineLayoutKey
+{
+    inplace_vector<DescriptorSetLayoutHandle, MAX_DESCRIPTOR_SET_COUNT> set_layouts;
+    std::optional<PushConstantItem> push_constant;
+
+    bool operator==(const PipelineLayoutKey&) const = default;
+
+    size_t hash() const
+    {
+        size_t h = 0;
+        for (const DescriptorSetLayoutHandle& handle : set_layouts)
+            hash_combine(h, handle.id);
+
+        if (push_constant.has_value())
+            hash_combine(h, push_constant->hash());
+
+        return h;
+    }
+
+    static PipelineLayoutKey create(const PipelineLayoutDescription& desc)
+    {
+        PipelineLayoutKey key{};
+        for (const DescriptorSetLayoutHandle& handle : desc.set_layouts)
+            key.set_layouts.push_back(handle);
+
+        key.push_constant = desc.push_constant;
+
+        return key;
+    }
+};
+
+struct LayoutKeyHasher
+{
+    template <typename KeyT>
+    size_t operator()(const KeyT& key) const
+    {
+        return key.hash();
+    }
 };
 
 class DescriptorSet

@@ -3,7 +3,6 @@
 #include <algorithm>
 
 #include "base/debug/logging.h"
-#include "base/utils/hash.h"
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/descriptors.h"
 
@@ -19,10 +18,20 @@ namespace Mizu::Dx12
 
 DescriptorSetLayoutHandle Dx12DescriptorSetLayoutCache::create(const DescriptorSetLayoutDescription& desc)
 {
-    size_t hash = 0;
+    DescriptorSetLayoutKey key{};
+    for (const DescriptorItem& item : desc.layout)
+    {
+        key.items.push_back(item);
+    }
+
+    if (const auto it = m_handles.find(key); it != m_handles.end())
+    {
+        return it->second;
+    }
+
     Dx12DescriptorSetLayoutInfo descriptor_layout_info{};
 
-    for (const DescriptorItem& item : desc.layout)
+    for (const DescriptorItem& item : key.items)
     {
         if (item.type == ShaderResourceType::SamplerState)
         {
@@ -32,15 +41,6 @@ DescriptorSetLayoutHandle Dx12DescriptorSetLayoutCache::create(const DescriptorS
         {
             descriptor_layout_info.resource_bindings.push_back(item);
         }
-
-        hash_combine(hash, item.hash());
-    }
-
-    const DescriptorSetLayoutHandle handle = DescriptorSetLayoutHandle{hash};
-
-    if (contains(handle))
-    {
-        return handle;
     }
 
     std::sort(
@@ -64,7 +64,9 @@ DescriptorSetLayoutHandle Dx12DescriptorSetLayoutCache::create(const DescriptorS
         descriptor_layout_info.sampler_bindings.end(),
         [](const DescriptorItem& a, const DescriptorItem& b) { return a.binding < b.binding; });
 
+    const DescriptorSetLayoutHandle handle{m_cache.size()};
     m_cache.insert({handle, descriptor_layout_info});
+    m_handles.emplace(key, handle);
 
     return handle;
 }
@@ -104,24 +106,12 @@ Dx12PipelineLayoutCache::~Dx12PipelineLayoutCache()
 
 PipelineLayoutHandle Dx12PipelineLayoutCache::create(const PipelineLayoutDescription& desc)
 {
-    size_t hash = 0;
+    const PipelineLayoutKey key = PipelineLayoutKey::create(desc);
 
-    for (const DescriptorSetLayoutHandle& handle : desc.set_layouts)
+    if (const auto it = m_handles.find(key); it != m_handles.end())
     {
-        hash_combine(hash, handle);
-    }
-
-    if (desc.push_constant.has_value())
-    {
-        hash_combine(hash, desc.push_constant->hash());
-    }
-
-    const PipelineLayoutHandle handle = PipelineLayoutHandle{hash};
-
-    if (contains(handle))
-    {
-        MIZU_LOG_WARNING("Pipeline layout with handle '{}' has already been created", hash);
-        return handle;
+        MIZU_LOG_WARNING("Pipeline layout with handle '{}' has already been created", it->second.id);
+        return it->second;
     }
 
     std::unordered_map<uint32_t, std::vector<DescriptorItem>> space_to_resource_bindings;
@@ -321,7 +311,9 @@ PipelineLayoutHandle Dx12PipelineLayoutCache::create(const PipelineLayoutDescrip
     if (error != nullptr)
         error->Release();
 
+    const PipelineLayoutHandle handle{m_cache.size()};
     m_cache.insert({handle, root_signature});
+    m_handles.emplace(key, handle);
     m_root_signature_info_cache.insert({handle, root_signature_info});
 
     return handle;

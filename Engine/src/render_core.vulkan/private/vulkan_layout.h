@@ -23,8 +23,9 @@ class VulkanDescriptorSetLayoutCache
     bool contains(DescriptorSetLayoutHandle handle) const;
 
   private:
-    std::unordered_map<DescriptorSetLayoutHandle, VkDescriptorSetLayout> m_cache;
-    DescriptorSetLayoutHandle m_empty_layout_handle;
+    std::unordered_map<DescriptorSetLayoutKey, DescriptorSetLayoutHandle, LayoutKeyHasher> m_handles{};
+    std::unordered_map<DescriptorSetLayoutHandle, VkDescriptorSetLayout> m_cache{};
+    DescriptorSetLayoutHandle m_empty_layout_handle{};
 };
 
 class VulkanPipelineLayoutCache
@@ -39,8 +40,9 @@ class VulkanPipelineLayoutCache
     std::optional<PushConstantItem> get_push_constant_item(PipelineLayoutHandle handle) const;
 
   private:
-    std::unordered_map<PipelineLayoutHandle, VkPipelineLayout> m_cache;
-    std::unordered_map<PipelineLayoutHandle, PushConstantItem> m_push_constant_item_cache;
+    std::unordered_map<PipelineLayoutKey, PipelineLayoutHandle, LayoutKeyHasher> m_handles{};
+    std::unordered_map<PipelineLayoutHandle, VkPipelineLayout> m_cache{};
+    std::unordered_map<PipelineLayoutHandle, PushConstantItem> m_push_constant_item_cache{};
 };
 
 } // namespace Mizu::Vulkan

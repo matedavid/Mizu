@@ -69,7 +69,6 @@ std::shared_ptr<Pipeline> PipelineCache::find(const RayTracingPipelineKey& key) 
 }
 
 static constexpr size_t MAX_VERTEX_INPUTS = 10;
-static constexpr size_t MAX_DESCRIPTOR_ITEMS = 30;
 static constexpr size_t MAX_PUSH_CONSTANTS = 1;
 
 struct PipelineLayoutBuilder
@@ -236,7 +235,7 @@ struct PipelineLayoutBuilder
     std::unordered_map<DescriptorBindingKey, size_t, KeyHasher> m_descriptor_to_layout_pos;
     std::unordered_map<PushConstantKey, size_t, KeyHasher> m_push_constant_to_layout_pos;
 
-    using DescriptorItemArray = inplace_vector<DescriptorItem, MAX_DESCRIPTOR_ITEMS>;
+    using DescriptorItemArray = inplace_vector<DescriptorItem, MAX_DESCRIPTOR_ITEMS_PER_SET>;
     std::unordered_map<uint32_t, DescriptorItemArray> m_descriptor_items_per_set;
 
     inplace_vector<PushConstantItem, MAX_PUSH_CONSTANTS> m_push_constants;

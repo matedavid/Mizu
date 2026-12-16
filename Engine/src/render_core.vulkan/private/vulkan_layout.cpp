@@ -51,16 +51,28 @@ VulkanDescriptorSetLayoutCache::~VulkanDescriptorSetLayoutCache()
 
 DescriptorSetLayoutHandle VulkanDescriptorSetLayoutCache::create(const DescriptorSetLayoutDescription& desc)
 {
+    DescriptorSetLayoutKey key{};
+    for (DescriptorItem item : desc.layout)
+    {
+        if (desc.vulkan_apply_binding_offsets)
+            item.binding = get_binding_with_offset(item.binding, item.type);
+
+        key.items.push_back(item);
+    }
+
+    if (const auto it = m_handles.find(key); it != m_handles.end())
+    {
+        return it->second;
+    }
+
     std::vector<VkDescriptorSetLayoutBinding> layout_bindings{};
-    layout_bindings.reserve(desc.layout.size());
+    layout_bindings.reserve(key.items.size());
 
     std::vector<VkDescriptorBindingFlags> layout_binding_flags{};
-    layout_binding_flags.reserve(desc.layout.size());
-
-    size_t hash = 0;
+    layout_binding_flags.reserve(key.items.size());
 
     bool is_bindless = false;
-    for (const DescriptorItem& item : desc.layout)
+    for (const DescriptorItem& item : key.items)
     {
         uint32_t descriptor_count = item.count;
 
@@ -90,29 +102,19 @@ DescriptorSetLayoutHandle VulkanDescriptorSetLayoutCache::create(const Descripto
         }
 
         VkDescriptorSetLayoutBinding layout_binding{};
-        layout_binding.binding =
-            desc.vulkan_apply_binding_offsets ? get_binding_with_offset(item.binding, item.type) : item.binding;
+        layout_binding.binding = item.binding;
         layout_binding.descriptorType = VulkanShader::get_vulkan_descriptor_type(item.type);
         layout_binding.descriptorCount = descriptor_count;
         layout_binding.stageFlags = VulkanShader::get_vulkan_shader_stage_bits(item.stage);
         layout_binding.pImmutableSamplers = nullptr;
 
         layout_bindings.push_back(layout_binding);
-
-        hash_combine(hash, item.hash());
     }
 
     // is_bindless -> layout_bindings.size() == 1
     MIZU_ASSERT(
         !is_bindless || layout_bindings.size() == 1,
         "Currently only supporting one descriptor binding for bindless layouts");
-
-    const DescriptorSetLayoutHandle handle = DescriptorSetLayoutHandle{hash};
-
-    if (contains(handle))
-    {
-        return handle;
-    }
 
     VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_create_info{};
     binding_flags_create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
@@ -130,7 +132,9 @@ DescriptorSetLayoutHandle VulkanDescriptorSetLayoutCache::create(const Descripto
     VkDescriptorSetLayout layout;
     VK_CHECK(vkCreateDescriptorSetLayout(VulkanContext.device->handle(), &layout_create_info, nullptr, &layout));
 
-    m_cache.insert({handle, layout});
+    const DescriptorSetLayoutHandle handle{m_cache.size()};
+    m_cache.emplace(handle, layout);
+    m_handles.emplace(key, handle);
 
     return handle;
 }
@@ -170,7 +174,13 @@ VulkanPipelineLayoutCache::~VulkanPipelineLayoutCache()
 
 PipelineLayoutHandle VulkanPipelineLayoutCache::create(const PipelineLayoutDescription& desc)
 {
-    size_t hash = 0;
+    const PipelineLayoutKey key = PipelineLayoutKey::create(desc);
+
+    if (const auto it = m_handles.find(key); it != m_handles.end())
+    {
+        MIZU_LOG_WARNING("Pipeline layout with handle '{}' has already been created", it->second.id);
+        return it->second;
+    }
 
     inplace_vector<VkDescriptorSetLayout, MAX_DESCRIPTOR_SET_COUNT> set_layouts;
     inplace_vector<VkPushConstantRange, 1> push_constant_ranges;
@@ -180,8 +190,6 @@ PipelineLayoutHandle VulkanPipelineLayoutCache::create(const PipelineLayoutDescr
         if (!handle.is_valid())
         {
             set_layouts.push_back(VulkanContext.descriptor_set_layout_cache->get_empty_layout());
-            hash_combine(hash, 0);
-
             continue;
         }
 
@@ -190,8 +198,6 @@ PipelineLayoutHandle VulkanPipelineLayoutCache::create(const PipelineLayoutDescr
             "Descriptor set layout with handle {} does not exist",
             handle.id);
         set_layouts.push_back(VulkanContext.descriptor_set_layout_cache->get(handle));
-
-        hash_combine(hash, handle);
     }
 
     if (desc.push_constant.has_value())
@@ -204,16 +210,6 @@ PipelineLayoutHandle VulkanPipelineLayoutCache::create(const PipelineLayoutDescr
         range.size = push_constant.size;
 
         push_constant_ranges.push_back(range);
-
-        hash_combine(hash, push_constant.hash());
-    }
-
-    const PipelineLayoutHandle handle = PipelineLayoutHandle{hash};
-
-    if (contains(handle))
-    {
-        MIZU_LOG_WARNING("Pipeline layout with handle '{}' has already been created", hash);
-        return handle;
     }
 
     VkPipelineLayoutCreateInfo pipeline_layout_create_info{};
@@ -226,7 +222,9 @@ PipelineLayoutHandle VulkanPipelineLayoutCache::create(const PipelineLayoutDescr
     VkPipelineLayout layout;
     VK_CHECK(vkCreatePipelineLayout(VulkanContext.device->handle(), &pipeline_layout_create_info, nullptr, &layout));
 
-    m_cache.insert({handle, layout});
+    const PipelineLayoutHandle handle{m_cache.size()};
+    m_cache.emplace(handle, layout);
+    m_handles.emplace(key, handle);
 
     if (desc.push_constant.has_value())
     {

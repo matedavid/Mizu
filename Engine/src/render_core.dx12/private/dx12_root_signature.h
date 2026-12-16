@@ -29,7 +29,8 @@ class Dx12DescriptorSetLayoutCache
     bool contains(DescriptorSetLayoutHandle handle) const;
 
   private:
-    std::unordered_map<DescriptorSetLayoutHandle, Dx12DescriptorSetLayoutInfo> m_cache;
+    std::unordered_map<DescriptorSetLayoutKey, DescriptorSetLayoutHandle, LayoutKeyHasher> m_handles{};
+    std::unordered_map<DescriptorSetLayoutHandle, Dx12DescriptorSetLayoutInfo> m_cache{};
 };
 
 struct Dx12RootSignatureInfo
@@ -66,10 +67,11 @@ class Dx12PipelineLayoutCache
     const Dx12RootSignatureInfo& get_root_signature_info(PipelineLayoutHandle handle) const;
 
   private:
-    std::unordered_map<PipelineLayoutHandle, ID3D12RootSignature*> m_cache;
-    std::unordered_map<PipelineLayoutHandle, Dx12RootSignatureInfo> m_root_signature_info_cache;
-    std::unordered_map<PipelineLayoutHandle, ID3D12CommandSignature*> m_draw_indirect_command_signature_cache;
-    std::unordered_map<PipelineLayoutHandle, ID3D12CommandSignature*> m_draw_indexed_indirect_command_signature_cache;
+    std::unordered_map<PipelineLayoutKey, PipelineLayoutHandle, LayoutKeyHasher> m_handles{};
+    std::unordered_map<PipelineLayoutHandle, ID3D12RootSignature*> m_cache{};
+    std::unordered_map<PipelineLayoutHandle, Dx12RootSignatureInfo> m_root_signature_info_cache{};
+    std::unordered_map<PipelineLayoutHandle, ID3D12CommandSignature*> m_draw_indirect_command_signature_cache{};
+    std::unordered_map<PipelineLayoutHandle, ID3D12CommandSignature*> m_draw_indexed_indirect_command_signature_cache{};
 
     ID3D12CommandSignature* create_draw_command_signature(
         PipelineLayoutHandle handle,
