@@ -206,7 +206,10 @@ JobHandle GameRenderer::create_update_jobs(const JobHandle& wait_job)
                                       .name("Present")
                                       .submit();
 
-    return present_job;
+    const JobHandle end_frame_job =
+        g_job_system->schedule(&GameRenderer::end_frame_job, this).depends_on(present_job).name("EndFrame").submit();
+
+    return end_frame_job;
 }
 
 void GameRenderer::prepare_frame_job()
@@ -215,8 +218,6 @@ void GameRenderer::prepare_frame_job()
 
     g_render_device->prepare_frame(m_frame_in_flight_idx);
     m_frame_linear_allocator->prepare_frame(m_frame_in_flight_idx);
-
-    m_render_graph_builder.reset();
 
     draw_list_system_reset();
 }
@@ -366,6 +367,15 @@ void GameRenderer::present_job()
     MIZU_PROFILE_SCOPED;
 
     m_swapchain_manager->present(m_rendering_done);
+}
+
+void GameRenderer::end_frame_job()
+{
+    MIZU_PROFILE_SCOPED;
+
+    m_render_graph_builder.reset();
+
+    g_render_device->collect_garbage();
 
     m_frame_in_flight_idx = (m_frame_in_flight_idx + 1) % m_frames_in_flight;
     m_current_frame += 1;

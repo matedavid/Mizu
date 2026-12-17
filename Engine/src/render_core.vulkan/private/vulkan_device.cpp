@@ -188,7 +188,8 @@ VulkanDevice::~VulkanDevice()
     // NOTE: Order of destruction matters
 
     wait_idle();
-    destroy_default_allocator();
+
+    destroy_device_objects();
 
     VulkanContext.pipeline_layout_cache.reset();
     VulkanContext.descriptor_set_layout_cache.reset();

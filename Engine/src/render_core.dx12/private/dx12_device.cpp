@@ -277,7 +277,7 @@ Dx12Device::~Dx12Device()
 
     wait_idle();
 
-    destroy_default_allocator();
+    destroy_device_objects();
 
     Dx12Context.pipeline_layout_cache.reset();
     Dx12Context.descriptor_set_layout_cache.reset();

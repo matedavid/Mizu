@@ -169,6 +169,7 @@ class MIZU_RENDER_API GameRenderer
     void prepare_draw_lists_job();
     void execute_render_graph_job();
     void present_job();
+    void end_frame_job();
 
     bool init_modules();
     void shutdown_modules();

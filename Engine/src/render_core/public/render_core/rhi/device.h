@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "mizu_render_core_module.h"
@@ -15,6 +16,7 @@
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
 #include "render_core/rhi/queue.h"
+#include "render_core/rhi/retire_queue.h"
 
 namespace Mizu
 {
@@ -138,6 +140,14 @@ class MIZU_RENDER_CORE_API Device
     virtual void prepare_frame(uint32_t frame_in_flight_idx) = 0;
     virtual void wait_idle() const = 0;
 
+    template <typename Func>
+    void retire(Func&& func)
+    {
+        m_retire_queue.push(RetireFunction::create(std::forward<Func>(func)));
+    }
+
+    void collect_garbage();
+
     virtual Queue& get_queue(CommandBufferType type) const = 0;
     virtual Queue& get_sparse_queue() const = 0;
 
@@ -199,9 +209,11 @@ class MIZU_RENDER_CORE_API Device
     GpuAllocator& get_default_allocator() const;
 
   protected:
-    void destroy_default_allocator();
+    std::unique_ptr<GpuAllocator> m_default_allocator{};
+    RetireQueue m_retire_queue{};
 
-    std::unique_ptr<GpuAllocator> m_default_allocator;
+    void destroy_device_objects();
+    RetireQueue::SyncPoints get_last_submitted_sync_points() const;
 };
 
 } // namespace Mizu

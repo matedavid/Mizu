@@ -69,7 +69,16 @@ Device::~Device()
 {
     MIZU_ASSERT(
         m_default_allocator == nullptr,
-        "The backend device must call destroy_default_allocator() before destroying the native device");
+        "The backend device must call destroy_device_objects() before destroying the native device");
+    MIZU_ASSERT(
+        m_retire_queue.empty(),
+        "The backend device must call destroy_device_objects() before destroying the native device");
+}
+
+void Device::collect_garbage()
+{
+    m_retire_queue.close_batch();
+    m_retire_queue.collect(get_last_submitted_sync_points());
 }
 
 std::shared_ptr<BufferResource> Device::create_buffer(const BufferDescription& desc, HeapDomain domain) const
@@ -80,18 +89,6 @@ std::shared_ptr<BufferResource> Device::create_buffer(const BufferDescription& d
 std::shared_ptr<ImageResource> Device::create_image(const ImageDescription& desc, HeapDomain domain) const
 {
     return get_default_allocator().create_image(desc, domain);
-}
-
-GpuAllocator& Device::get_default_allocator() const
-{
-    MIZU_ASSERT(m_default_allocator != nullptr, "Default allocator is not available");
-    return *m_default_allocator;
-}
-
-void Device::destroy_default_allocator()
-{
-    m_default_allocator.reset();
-    m_default_allocator = nullptr;
 }
 
 std::shared_ptr<DescriptorSet> Device::allocate_descriptor_set(
@@ -105,6 +102,33 @@ std::shared_ptr<DescriptorSet> Device::allocate_descriptor_set(
 
     const DescriptorSetLayoutHandle handle = create_descriptor_set_layout(layout_desc);
     return allocate_descriptor_set(handle, type, variable_count);
+}
+
+GpuAllocator& Device::get_default_allocator() const
+{
+    MIZU_ASSERT(m_default_allocator != nullptr, "Default allocator is not available");
+    return *m_default_allocator;
+}
+
+void Device::destroy_device_objects()
+{
+    // Flushed twice because the default allocator sits between two kinds of retired functions:
+    // - The pending allocation releases call into the allocator, so they must run before it's destroyed
+    // - Destroying the allocator destroys its heaps, which retire their memory, so they must be flushed again
+
+    m_retire_queue.flush(get_last_submitted_sync_points());
+    m_default_allocator.reset();
+    m_retire_queue.flush(get_last_submitted_sync_points());
+}
+
+RetireQueue::SyncPoints Device::get_last_submitted_sync_points() const
+{
+    return RetireQueue::SyncPoints{
+        get_queue(CommandBufferType::Graphics).get_last_submitted(),
+        get_queue(CommandBufferType::Compute).get_last_submitted(),
+        get_queue(CommandBufferType::Transfer).get_last_submitted(),
+        get_sparse_queue().get_last_submitted(),
+    };
 }
 
 } // namespace Mizu
