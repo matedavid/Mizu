@@ -140,7 +140,6 @@ void TextureStreamingPool::unregister_texture(TextureAssetHandle handle)
         handle.get_id());
 
     PendingRelease release{
-        .texture = std::move(entry.texture),
         .pages = std::move(entry.mip_tail_pages),
         .frames = m_description.release_delay_frames,
     };
@@ -163,12 +162,10 @@ void TextureStreamingPool::unregister_texture(TextureAssetHandle handle)
         pending_it = m_pending_page_releases.erase(pending_it);
     }
 
-    if (release.texture != nullptr || !release.pages.empty())
+    if (!release.pages.empty())
     {
         m_pending_releases.push_back(std::move(release));
     }
-
-    release_delayed(std::move(entry.old_texture));
 
     m_texture_entry_map.erase(entry_it);
 }
@@ -460,7 +457,6 @@ void TextureStreamingPool::record_gpu_upload(
 
         record_placed_gpu_upload(*entry->texture, entry->old_texture.get(), metadata, upload, command, frame_allocator);
 
-        release_delayed(std::move(entry->old_texture));
         entry->old_texture = nullptr;
         break;
     case ResourceBacking::Sparse:
@@ -643,7 +639,6 @@ void TextureStreamingPool::commit_placed_residency(TextureEntry& entry, Residenc
 {
     if (info.resident_mips == 0)
     {
-        release_delayed(std::move(entry.texture));
         entry.texture = nullptr;
         entry.resident_mips = 0;
         return;
@@ -887,17 +882,6 @@ void TextureStreamingPool::enqueue_sparse_unbinds(ImageResource& texture, uint8_
             .offset = glm::uvec3(0),
             .extent = get_mip_extent(texture.get_description(), mip),
         });
-}
-
-void TextureStreamingPool::release_delayed(std::shared_ptr<ImageResource> texture)
-{
-    if (texture == nullptr)
-        return;
-
-    m_pending_releases.push_back({
-        .texture = std::move(texture),
-        .frames = m_description.release_delay_frames,
-    });
 }
 
 void TextureStreamingPool::process_pending_page_releases()

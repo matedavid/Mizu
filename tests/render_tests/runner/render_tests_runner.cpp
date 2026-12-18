@@ -108,7 +108,7 @@ void RenderTestsRunner::run_tests()
         g_render_device->create_buffer(comparison_result_readback_buffer_desc, HeapDomain::Readback);
 
     RenderGraphTransientMemory transient_memory{"RenderTest_TransientMemory"};
-    RenderGraphResourceRegistry resource_registry{false};
+    RenderGraphResourceRegistry resource_registry{};
 
     RenderGraph render_graph{};
     RenderGraphBuilder builder{};

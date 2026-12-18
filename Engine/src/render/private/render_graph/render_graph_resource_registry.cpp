@@ -2,7 +2,6 @@
 
 #include "base/debug/profiling.h"
 #include "base/utils/hash.h"
-#include "core/runtime.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/device.h"
 #include "render_core/rhi/image_resource.h"
@@ -35,11 +34,6 @@ size_t RenderGraphResourceRegistry::ImageCacheKey::hash() const
         num_layers,
         heap,
         offset);
-}
-
-RenderGraphResourceRegistry::RenderGraphResourceRegistry(bool deferred_deletion)
-    : m_deferred_deletion(deferred_deletion)
-{
 }
 
 std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
@@ -113,7 +107,7 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
 }
 
 template <typename CacheT>
-static void purge_resources(CacheT& cache, bool force, bool deferred_deletion)
+static void purge_resources(CacheT& cache, bool force)
 {
     for (auto it = cache.begin(); it != cache.end();)
     {
@@ -123,34 +117,11 @@ static void purge_resources(CacheT& cache, bool force, bool deferred_deletion)
         {
             MIZU_ASSERT(
                 info.resource.use_count() == 1,
-                "Resource should be owned by the registry and the job when deferred deletion job is created, but it "
-                "has {} references",
+                "Resource should only be owned by the registry when purged, but it has {} references",
                 info.resource.use_count());
 
-            if (deferred_deletion)
-            {
-                PendingJob deletion_job =
-                    g_job_system->schedule([resource = info.resource, heap = info.heap]() mutable {
-                        MIZU_PROFILE_SCOPED_NAME("RenderGraphResourceRegistry::deferred_deletion_job");
-
-                        MIZU_ASSERT(
-                            resource.use_count() == 1,
-                            "Resource should only have one use count but it has {}",
-                            resource.use_count());
-                        resource.reset();
-                        heap.reset();
-                    });
-
-                it = cache.erase(it);
-
-                deletion_job.submit();
-            }
-            else
-            {
-                // The cache entry is the last owner of the resource, so erasing decreases the last reference count
-                it = cache.erase(it);
-            }
-
+            // The cache entry is the last owner, erasing it retires the resource before its heap
+            it = cache.erase(it);
             continue;
         }
 
@@ -163,16 +134,16 @@ void RenderGraphResourceRegistry::purge()
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, false, m_deferred_deletion);
-    purge_resources(m_image_cache, false, m_deferred_deletion);
+    purge_resources(m_buffer_cache, false);
+    purge_resources(m_image_cache, false);
 }
 
 void RenderGraphResourceRegistry::reset()
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, true, m_deferred_deletion);
-    purge_resources(m_image_cache, true, m_deferred_deletion);
+    purge_resources(m_buffer_cache, true);
+    purge_resources(m_image_cache, true);
 }
 
 } // namespace Mizu

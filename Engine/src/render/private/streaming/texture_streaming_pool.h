@@ -127,7 +127,6 @@ class TextureStreamingPool
 
     struct PendingRelease
     {
-        std::shared_ptr<ImageResource> texture = nullptr;
         std::vector<GpuPage> pages{};
         uint32_t frames = 0;
     };
@@ -174,7 +173,6 @@ class TextureStreamingPool
     void enqueue_sparse_binds(const TextureEntry& entry, uint8_t mip);
     void enqueue_sparse_unbinds(ImageResource& texture, uint8_t mip);
 
-    void release_delayed(std::shared_ptr<ImageResource> texture);
     void process_pending_page_releases();
 
     ImageDescription create_image_description(

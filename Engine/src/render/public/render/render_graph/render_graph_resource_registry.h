@@ -16,7 +16,7 @@ namespace Mizu
 class MIZU_RENDER_API RenderGraphResourceRegistry
 {
   public:
-    RenderGraphResourceRegistry(bool deferred_deletion = true);
+    RenderGraphResourceRegistry() = default;
 
     std::shared_ptr<BufferResource> create_buffer(
         const BufferDescription& desc,
@@ -31,8 +31,6 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
     void reset();
 
   private:
-    bool m_deferred_deletion = true;
-
     struct ResourceInfo
     {
         std::shared_ptr<GpuHeap> heap;

@@ -363,6 +363,8 @@ RenderGraphBuilder::RenderGraphBuilder(RenderGraphBuilderConfig config) : m_conf
 
 void RenderGraphBuilder::reset()
 {
+    MIZU_PROFILE_SCOPED;
+
     m_resources.clear();
     m_external_resources.clear();
     m_passes.clear();
