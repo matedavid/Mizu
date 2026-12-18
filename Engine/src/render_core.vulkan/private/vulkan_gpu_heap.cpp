@@ -51,7 +51,8 @@ VulkanGpuHeap::VulkanGpuHeap(GpuHeapDescription desc) : m_description(std::move(
 
 VulkanGpuHeap::~VulkanGpuHeap()
 {
-    vkFreeMemory(VulkanContext.device->handle(), m_memory, nullptr);
+    VulkanContext.device->retire(
+        [handle = m_memory]() { vkFreeMemory(VulkanContext.device->handle(), handle, nullptr); });
 }
 
 bool VulkanGpuHeap::is_compatible(const MemoryRequirements& reqs) const

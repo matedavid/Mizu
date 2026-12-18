@@ -78,13 +78,14 @@ VulkanImageResource::~VulkanImageResource()
     {
         if (view.handle != VK_NULL_HANDLE)
         {
-            free_image_view(view.handle);
+            VulkanContext.device->retire([handle = view.handle]() { free_image_view(handle); });
         }
     }
 
     if (m_owns_resources)
     {
-        vkDestroyImage(VulkanContext.device->handle(), m_handle, nullptr);
+        VulkanContext.device->retire(
+            [handle = m_handle]() { vkDestroyImage(VulkanContext.device->handle(), handle, nullptr); });
     }
 }
 

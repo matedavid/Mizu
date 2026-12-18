@@ -29,7 +29,7 @@ Dx12SamplerState::Dx12SamplerState(SamplerStateDescription options) : m_options(
 
 Dx12SamplerState::~Dx12SamplerState()
 {
-    Dx12Context.sampler_heap->free(m_handle);
+    Dx12Context.device->retire([handle = m_handle]() { Dx12Context.sampler_heap->free(handle); });
 }
 
 D3D12_FILTER Dx12SamplerState::get_dx12_filter(ImageFilter minification, ImageFilter magnification_filter)

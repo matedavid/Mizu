@@ -115,14 +115,14 @@ Dx12ImageResource::~Dx12ImageResource()
             "Only RTV/DSV image views are cached on Dx12ImageResource");
 
         if (is_depth_format(view.format))
-            Dx12Context.dsv_heap->free(view.handle);
+            Dx12Context.device->retire([handle = view.handle]() { Dx12Context.dsv_heap->free(handle); });
         else
-            Dx12Context.rtv_heap->free(view.handle);
+            Dx12Context.device->retire([handle = view.handle]() { Dx12Context.rtv_heap->free(handle); });
     }
 
     if (m_owns_resources)
     {
-        m_resource->Release();
+        Dx12Context.device->retire([resource = m_resource]() { resource->Release(); });
     }
 }
 

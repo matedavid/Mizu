@@ -37,7 +37,8 @@ VulkanDescriptorSet::~VulkanDescriptorSet()
 #endif
         break;
     case DescriptorSetAllocationType::Persistent:
-        m_manager.free_persistent(m_descriptor_set);
+        VulkanContext.device->retire(
+            [&manager = m_manager, set = m_descriptor_set]() { manager.free_persistent(set); });
         break;
     case DescriptorSetAllocationType::Bindless:
         break;

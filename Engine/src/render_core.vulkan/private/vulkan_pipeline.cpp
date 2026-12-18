@@ -737,7 +737,8 @@ VulkanPipeline::VulkanPipeline(const RayTracingPipelineDescription& desc) : m_pi
 
 VulkanPipeline::~VulkanPipeline()
 {
-    vkDestroyPipeline(VulkanContext.device->handle(), m_pipeline, nullptr);
+    VulkanContext.device->retire(
+        [handle = m_pipeline]() { vkDestroyPipeline(VulkanContext.device->handle(), handle, nullptr); });
 }
 
 VkPipelineBindPoint VulkanPipeline::get_vulkan_pipeline_bind_point(PipelineType type)

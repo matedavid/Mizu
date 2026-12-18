@@ -146,10 +146,12 @@ class Dx12DescriptorManager
     void reset_transient(uint32_t pool_idx);
 
     std::shared_ptr<Dx12DescriptorSet> allocate_persistent(DescriptorSetLayoutHandle layout);
-    void free_persistent(const Dx12DescriptorSet& descriptor_set);
+    void free_persistent(
+        const Dx12DescriptorAllocation& resource_allocation,
+        const Dx12DescriptorAllocation& sampler_allocation);
 
     std::shared_ptr<Dx12DescriptorSet> allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
-    void free_bindless(const Dx12DescriptorSet& descriptor_set);
+    void free_bindless(const Dx12DescriptorAllocation& resource_allocation);
 
     D3D12_CPU_DESCRIPTOR_HANDLE allocate_transient_cpu();
     void allocate_transient_cpu_shader_visible(

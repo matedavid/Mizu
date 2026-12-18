@@ -22,7 +22,7 @@ static uint64_t make_pool_key(HeapDomain domain, MemoryTypeId memory_type, GpuRe
     // clang-format on
 }
 
-GpuBlockAllocator::GpuBlockAllocator(const Device& device, GpuBlockAllocatorDescription desc)
+GpuBlockAllocator::GpuBlockAllocator(Device& device, GpuBlockAllocatorDescription desc)
     : GpuAllocator(device)
     , m_description(std::move(desc))
 {

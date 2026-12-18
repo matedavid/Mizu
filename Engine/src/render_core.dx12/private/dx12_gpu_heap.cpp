@@ -72,7 +72,7 @@ Dx12GpuHeap::Dx12GpuHeap(GpuHeapDescription desc) : m_description(std::move(desc
 
 Dx12GpuHeap::~Dx12GpuHeap()
 {
-    m_heap->Release();
+    Dx12Context.device->retire([heap = m_heap]() { heap->Release(); });
 }
 
 bool Dx12GpuHeap::is_compatible(const MemoryRequirements& reqs) const

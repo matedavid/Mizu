@@ -26,7 +26,7 @@ struct GpuBlockAllocatorDescription
 class MIZU_RENDER_CORE_API GpuBlockAllocator : public GpuAllocator
 {
   public:
-    GpuBlockAllocator(const Device& device, GpuBlockAllocatorDescription desc = {});
+    GpuBlockAllocator(Device& device, GpuBlockAllocatorDescription desc = {});
     ~GpuBlockAllocator() override;
 
     std::optional<GpuAllocation> allocate(const MemoryRequirements& reqs, HeapDomain domain, GpuResourceKind kind)

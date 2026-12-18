@@ -89,10 +89,13 @@ Dx12DescriptorSet::~Dx12DescriptorSet()
 #endif
         break;
     case DescriptorSetAllocationType::Persistent:
-        m_manager.free_persistent(*this);
+        Dx12Context.device->retire([&manager = m_manager,
+                                    resource = m_resource_allocation,
+                                    sampler = m_sampler_allocation]() { manager.free_persistent(resource, sampler); });
         break;
     case DescriptorSetAllocationType::Bindless:
-        m_manager.free_bindless(*this);
+        Dx12Context.device->retire(
+            [&manager = m_manager, resource = m_resource_allocation]() { manager.free_bindless(resource); });
         break;
     }
 }
@@ -628,12 +631,12 @@ std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_persistent(De
         resource_allocation, sampler_allocation, *this, DescriptorSetAllocationType::Persistent);
 }
 
-void Dx12DescriptorManager::free_persistent(const Dx12DescriptorSet& descriptor_set)
+void Dx12DescriptorManager::free_persistent(
+    const Dx12DescriptorAllocation& resource_allocation,
+    const Dx12DescriptorAllocation& sampler_allocation)
 {
-    const Dx12DescriptorAllocation& resource_allocation = descriptor_set.get_resource_allocation();
     m_resource_persistent_manager->free(resource_allocation.offset, resource_allocation.count);
 
-    const Dx12DescriptorAllocation& sampler_allocation = descriptor_set.get_sampler_allocation();
     if (sampler_allocation.count > 0)
     {
         m_sampler_persistent_manager->free(sampler_allocation.offset, sampler_allocation.count);
@@ -680,9 +683,8 @@ std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_bindless(
         resource_allocation, Dx12DescriptorAllocation{}, *this, DescriptorSetAllocationType::Bindless);
 }
 
-void Dx12DescriptorManager::free_bindless(const Dx12DescriptorSet& descriptor_set)
+void Dx12DescriptorManager::free_bindless(const Dx12DescriptorAllocation& resource_allocation)
 {
-    const Dx12DescriptorAllocation& resource_allocation = descriptor_set.get_resource_allocation();
     m_resource_bindless_manager->free(resource_allocation.offset, resource_allocation.count);
 }
 

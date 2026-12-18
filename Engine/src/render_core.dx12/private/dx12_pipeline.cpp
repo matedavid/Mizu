@@ -769,10 +769,10 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
 Dx12Pipeline::~Dx12Pipeline()
 {
     if (m_pipeline_state != nullptr)
-        m_pipeline_state->Release();
+        Dx12Context.device->retire([pipeline_state = m_pipeline_state]() { pipeline_state->Release(); });
 
     if (m_ray_tracing_state_object != nullptr)
-        m_ray_tracing_state_object->Release();
+        Dx12Context.device->retire([state_object = m_ray_tracing_state_object]() { state_object->Release(); });
 }
 
 } // namespace Mizu::Dx12

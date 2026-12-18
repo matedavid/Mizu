@@ -32,7 +32,8 @@ VulkanSamplerState::VulkanSamplerState(SamplerStateDescription options)
 
 VulkanSamplerState::~VulkanSamplerState()
 {
-    vkDestroySampler(VulkanContext.device->handle(), m_sampler, nullptr);
+    VulkanContext.device->retire(
+        [handle = m_sampler]() { vkDestroySampler(VulkanContext.device->handle(), handle, nullptr); });
 }
 
 VkFilter VulkanSamplerState::get_vulkan_filter(ImageFilter filter)

@@ -57,7 +57,8 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, Sparse
 
 VulkanBufferResource::~VulkanBufferResource()
 {
-    vkDestroyBuffer(VulkanContext.device->handle(), m_handle, nullptr);
+    VulkanContext.device->retire(
+        [handle = m_handle]() { vkDestroyBuffer(VulkanContext.device->handle(), handle, nullptr); });
 }
 
 VulkanBufferResourceView VulkanBufferResource::as_srv(const BufferResourceViewDescription& desc)

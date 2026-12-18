@@ -71,7 +71,7 @@ Dx12BufferResource::Dx12BufferResource(const BufferDescription& desc, SparseTag)
 
 Dx12BufferResource::~Dx12BufferResource()
 {
-    m_resource->Release();
+    Dx12Context.device->retire([resource = m_resource]() { resource->Release(); });
 }
 
 uint8_t* Dx12BufferResource::get_mapped_memory() const

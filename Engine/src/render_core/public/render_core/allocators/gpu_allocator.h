@@ -31,7 +31,7 @@ struct GpuAllocation
 class MIZU_RENDER_CORE_API GpuAllocator
 {
   public:
-    explicit GpuAllocator(const Device& device) : m_device(device) {}
+    explicit GpuAllocator(Device& device) : m_device(device) {}
     virtual ~GpuAllocator() = default;
 
     GpuAllocator(const GpuAllocator&) = delete;
@@ -51,7 +51,11 @@ class MIZU_RENDER_CORE_API GpuAllocator
         HeapDomain domain = HeapDomain::DeviceLocal);
 
   protected:
-    const Device& m_device;
+    Device& m_device;
+
+  private:
+    template <typename ResourceT>
+    std::shared_ptr<ResourceT> wrap_allocated(std::shared_ptr<ResourceT> resource, const GpuAllocation& allocation);
 };
 
 } // namespace Mizu

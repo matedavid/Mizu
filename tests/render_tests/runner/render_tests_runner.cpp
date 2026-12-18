@@ -196,6 +196,8 @@ void RenderTestsRunner::run_tests()
         }
 
         render_test->cleanup_test();
+
+        g_render_device->collect_garbage();
     }
 }
 

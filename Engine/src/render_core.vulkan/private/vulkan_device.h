@@ -57,8 +57,6 @@ class VulkanDevice : public Device
     void prepare_frame(uint32_t frame_in_flight_idx) override;
     void wait_idle() const override;
 
-    using Device::retire;
-
     Queue& get_queue(CommandBufferType type) const override;
     Queue& get_sparse_queue() const override { return *m_sparse_queue; }
 
