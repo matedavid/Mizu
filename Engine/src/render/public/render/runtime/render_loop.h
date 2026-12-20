@@ -26,11 +26,12 @@ class MIZU_RENDER_API RenderLoop
     std::chrono::high_resolution_clock::time_point m_start_time;
     std::chrono::high_resolution_clock::time_point m_last_time;
 
-    void prepare_frame();
-    void minimized_job();
-    void apply_state_updates();
+    void prepare_frame_job();
+    void end_frame_job() const;
+    void minimized_job() const;
+    void apply_state_manager_updates() const;
     void recursive_job();
-    void shutdown_job();
+    void shutdown_job() const;
 
     RenderFrameTiming get_frame_timing();
 };

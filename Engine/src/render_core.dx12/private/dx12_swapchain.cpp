@@ -62,14 +62,14 @@ std::optional<SyncPoint> Dx12Swapchain::acquire_next_image()
     if (IsIconic(m_window_handle))
         return std::nullopt;
 
-    if (window.get_width() == 0 || window.get_height() == 0)
+    if (window.get_framebuffer_width() == 0 || window.get_framebuffer_height() == 0)
         return std::nullopt;
 
     DXGI_SWAP_CHAIN_DESC swapchain_desc{};
     DX12_CHECK(m_swapchain->GetDesc(&swapchain_desc));
 
-    if (window.get_width() != swapchain_desc.BufferDesc.Width
-        || window.get_height() != swapchain_desc.BufferDesc.Height)
+    if (window.get_framebuffer_width() != swapchain_desc.BufferDesc.Width
+        || window.get_framebuffer_height() != swapchain_desc.BufferDesc.Height)
     {
         recreate();
     }

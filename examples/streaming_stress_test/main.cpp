@@ -336,8 +336,8 @@ class StreamingStressTestSimulation : public GameSimulation
     {
         MIZU_PROFILE_SCOPED;
 
-        const uint32_t width = g_game_context->get_window().get_width();
-        const uint32_t height = g_game_context->get_window().get_height();
+        const uint32_t width = g_game_context->get_window().get_framebuffer_width();
+        const uint32_t height = g_game_context->get_window().get_framebuffer_height();
         m_aspect_ratio = static_cast<float>(width) / static_cast<float>(height);
 
         m_free_camera_controller =

@@ -41,6 +41,7 @@ class TransformRegistry : public TransformStateManagerConsumer
     {
         TransformInfo transform_info{};
         bool occupied = false;
+        bool dirty = false;
     };
 
     struct PendingTransformUpdate
@@ -52,9 +53,11 @@ class TransformRegistry : public TransformStateManagerConsumer
     };
 
     std::vector<TransformInfoSlot> m_transform_infos{};
-    std::vector<PendingTransformUpdate> m_pending_transform_updates{};
+    std::vector<uint32_t> m_dirty_slots{};
 
     std::shared_ptr<BufferResource> m_transform_info_buffer{};
+
+    void mark_dirty(uint32_t slot_index);
 };
 
 void transform_registry_init();

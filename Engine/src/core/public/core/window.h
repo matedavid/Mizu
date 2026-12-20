@@ -43,8 +43,14 @@ class MIZU_CORE_API Window : public IRhiWindow
     void* create_dx12_window_handle() const override;
 #endif
 
-    uint32_t get_width() const override { return m_data.width; }
-    uint32_t get_height() const override { return m_data.height; }
+    // Size in pixels of the content area of the window
+    uint32_t get_framebuffer_width() const override { return m_data.framebuffer_width; }
+    uint32_t get_framebuffer_height() const override { return m_data.framebuffer_height; }
+
+    // Logical size of the content area of the window
+    uint32_t get_window_width() const { return m_data.window_width; }
+    uint32_t get_window_height() const { return m_data.window_height; }
+
     glm::vec2 get_mouse_change() const { return m_data.mouse_change; }
     glm::vec2 get_mouse_position() const { return m_data.mouse_position; }
     glm::vec2 get_scroll_change() const { return m_data.scroll_change; }
@@ -57,8 +63,11 @@ class MIZU_CORE_API Window : public IRhiWindow
 
     struct WindowData
     {
-        uint32_t width;
-        uint32_t height;
+        uint32_t framebuffer_width;
+        uint32_t framebuffer_height;
+
+        uint32_t window_width;
+        uint32_t window_height;
 
         glm::vec2 mouse_position;
         glm::vec2 mouse_change;

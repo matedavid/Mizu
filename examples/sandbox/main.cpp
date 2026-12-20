@@ -29,8 +29,8 @@ class SandboxSimulation : public GameSimulation
     {
         MIZU_PROFILE_SCOPED;
 
-        const uint32_t width = g_game_context->get_window().get_width();
-        const uint32_t height = g_game_context->get_window().get_height();
+        const uint32_t width = g_game_context->get_window().get_framebuffer_width();
+        const uint32_t height = g_game_context->get_window().get_framebuffer_height();
 
         const float aspect_ratio = static_cast<float>(width) / static_cast<float>(height);
         m_camera_controller = std::make_unique<EditorCameraController>(glm::radians(60.0f), aspect_ratio, 0.1f, 300.0f);

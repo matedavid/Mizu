@@ -72,6 +72,10 @@ class VulkanSwapchain : public Swapchain
     void cleanup();
 
     void retrieve_swapchain_information();
+
+    bool surface_has_extent() const;
+    VkExtent2D get_window_extent() const;
+    bool window_extent_changed() const;
 };
 
 } // namespace Mizu::Vulkan

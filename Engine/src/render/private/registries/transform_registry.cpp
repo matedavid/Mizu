@@ -40,7 +40,7 @@ TransformRegistry::TransformRegistry()
     g_transform_state_manager->register_rend_consumer(this);
 
     m_transform_infos.resize(NUM_TRANSFORMS);
-    m_pending_transform_updates.reserve(NUM_TRANSFORMS);
+    m_dirty_slots.reserve(NUM_TRANSFORMS);
 
     BufferDescription transform_info_buffer_desc{};
     transform_info_buffer_desc.size = sizeof(TransformInfo) * NUM_TRANSFORMS;
@@ -57,14 +57,26 @@ TransformRegistry::~TransformRegistry()
 
 void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, FrameLinearAllocator& linear_allocator)
 {
-    if (m_pending_transform_updates.empty())
+    if (m_dirty_slots.empty())
         return;
 
-    const uint64_t pending_updates = m_pending_transform_updates.size();
+    const uint64_t pending_updates = m_dirty_slots.size();
 
     const FrameAllocation transform_info_buffer_allocation =
         linear_allocator.allocate_structured<PendingTransformUpdate>(pending_updates);
-    transform_info_buffer_allocation.upload(std::span(m_pending_transform_updates.data(), pending_updates));
+
+    auto* updates = reinterpret_cast<PendingTransformUpdate*>(transform_info_buffer_allocation.get_mapped_data());
+    for (uint64_t i = 0; i < pending_updates; ++i)
+    {
+        const uint32_t slot_index = m_dirty_slots[i];
+        TransformInfoSlot& slot = m_transform_infos[slot_index];
+
+        updates[i] = PendingTransformUpdate{
+            .new_transform = slot.transform_info,
+            .dst_slot = slot_index,
+        };
+        slot.dirty = false;
+    }
 
     struct PublishInfo
     {
@@ -118,7 +130,7 @@ void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, 
             command.dispatch(group_count);
         });
 
-    m_pending_transform_updates.clear();
+    m_dirty_slots.clear();
 }
 
 void TransformRegistry::rend_on_create(
@@ -128,35 +140,25 @@ void TransformRegistry::rend_on_create(
 {
     const uint64_t id = handle.get_internal_id();
 
-    const TransformInfo transform_info = build_transform_info(ds);
-
     TransformInfoSlot& slot = m_transform_infos[id];
     MIZU_ASSERT(!slot.occupied, "Trying to create transform info for an already occupied slot");
 
     slot.occupied = true;
-    slot.transform_info = transform_info;
+    slot.transform_info = build_transform_info(ds);
 
-    m_pending_transform_updates.push_back({
-        .new_transform = transform_info,
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    mark_dirty(static_cast<uint32_t>(id));
 }
 
 void TransformRegistry::rend_on_update(TransformHandle handle, const TransformDynamicState& ds)
 {
     const uint64_t id = handle.get_internal_id();
 
-    const TransformInfo transform_info = build_transform_info(ds);
-
     TransformInfoSlot& slot = m_transform_infos[id];
     MIZU_ASSERT(slot.occupied, "Trying to create transform info for an already occupied slot");
 
-    slot.transform_info = transform_info;
+    slot.transform_info = build_transform_info(ds);
 
-    m_pending_transform_updates.push_back({
-        .new_transform = transform_info,
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    mark_dirty(static_cast<uint32_t>(id));
 }
 
 void TransformRegistry::rend_on_destroy(TransformHandle handle)
@@ -169,10 +171,7 @@ void TransformRegistry::rend_on_destroy(TransformHandle handle)
     slot.occupied = false;
     slot.transform_info = {};
 
-    m_pending_transform_updates.push_back({
-        .new_transform = {},
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    mark_dirty(static_cast<uint32_t>(id));
 }
 
 const TransformInfo& TransformRegistry::get_transform_info(TransformHandle handle) const
@@ -206,6 +205,16 @@ uint32_t TransformRegistry::get_transform_slot_index(TransformHandle handle) con
     }
 
     return static_cast<uint32_t>(id);
+}
+
+void TransformRegistry::mark_dirty(uint32_t slot_index)
+{
+    TransformInfoSlot& slot = m_transform_infos[slot_index];
+    if (slot.dirty)
+        return;
+
+    slot.dirty = true;
+    m_dirty_slots.push_back(slot_index);
 }
 
 static TransformRegistry* s_transform_registry = nullptr;

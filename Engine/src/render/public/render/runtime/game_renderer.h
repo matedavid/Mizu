@@ -103,7 +103,9 @@ class MIZU_RENDER_API GameRenderer
     bool init(const GameRendererDescription& desc);
 
     bool acquire_swapchain_image();
-    void set_frame_timing(const RenderFrameTiming& frame_timing);
+
+    void prepare_frame(const RenderFrameTiming& frame_timing);
+    void end_frame();
     JobHandle create_update_jobs(const JobHandle& wait_job);
 
     template <typename T>
@@ -159,17 +161,17 @@ class MIZU_RENDER_API GameRenderer
     std::unique_ptr<StreamingPlanner> m_streaming_planner{};
     std::unique_ptr<MaterialSystem> m_material_system{};
 
-    void prepare_frame_job();
     void update_systems_job();
-    void get_render_module_update_job_handles(
+    void create_render_module_update_jobs(
         const JobHandle& wait_job,
-        inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs);
+        inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs) const;
     void build_render_graph_job();
     void compile_render_graph_job();
-    void prepare_draw_lists_job();
+    void prepare_draw_lists_job() const;
     void execute_render_graph_job();
-    void present_job();
-    void end_frame_job();
+    void present_job() const;
+
+    void set_frame_timing(const RenderFrameTiming& frame_timing);
 
     bool init_modules();
     void shutdown_modules();

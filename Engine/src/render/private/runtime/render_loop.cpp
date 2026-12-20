@@ -22,33 +22,53 @@ RenderLoop::RenderLoop(GameRenderer& game_renderer, std::function<void()> shutdo
 
 void RenderLoop::create_update_jobs()
 {
-    if (!m_game_renderer.acquire_swapchain_image())
-    {
-        g_job_system->schedule(&RenderLoop::minimized_job, this).name("RenderMinimizedJob").submit();
-        return;
-    }
+    const bool minimized = !m_game_renderer.acquire_swapchain_image();
 
     const JobHandle prepare_frame_job =
-        g_job_system->schedule(&RenderLoop::prepare_frame, this).name("RenderPrepareFrame").submit();
-    const JobHandle rend_job = m_game_renderer.create_update_jobs(prepare_frame_job);
-    g_job_system->schedule(&RenderLoop::recursive_job, this).depends_on(rend_job).name("RenderRecursiveJob").submit();
+        g_job_system->schedule(&RenderLoop::prepare_frame_job, this).name("RenderPrepareFrame").submit();
+
+    JobHandle update_job;
+    if (!minimized)
+    {
+        update_job = m_game_renderer.create_update_jobs(prepare_frame_job);
+    }
+    else
+    {
+        update_job = g_job_system->schedule(&RenderLoop::minimized_job, this)
+                         .name("RenderMinimizedJob")
+                         .depends_on(prepare_frame_job)
+                         .submit();
+    }
+
+    const JobHandle end_frame_job =
+        g_job_system->schedule(&RenderLoop::end_frame_job, this).name("RenderEndFrame").depends_on(update_job).submit();
+
+    g_job_system->schedule(&RenderLoop::recursive_job, this)
+        .name("RenderRecursiveJob")
+        .depends_on(end_frame_job)
+        .submit();
 }
 
-void RenderLoop::prepare_frame()
+void RenderLoop::prepare_frame_job()
 {
     MIZU_PROFILE_SCOPED;
 
-    apply_state_updates();
-    m_game_renderer.set_frame_timing(m_frame_timing);
+    m_frame_timing = get_frame_timing();
+
+    apply_state_manager_updates();
+    m_game_renderer.prepare_frame(m_frame_timing);
 }
 
-void RenderLoop::minimized_job()
+void RenderLoop::end_frame_job() const
+{
+    m_game_renderer.end_frame();
+}
+
+void RenderLoop::minimized_job() const
 {
     MIZU_PROFILE_SCOPED;
 
-    apply_state_updates();
-
-    constexpr uint64_t MINIMIZED_WAIT_MS = 10;
+    constexpr uint64_t MINIMIZED_WAIT_MS = 5;
 
     // TODO: I think, instead of constantly polling, implement a time system in JobSystem, for example yield_for(time)
     // or a delay to the submission to only kick the job when a certain time has passed
@@ -57,17 +77,13 @@ void RenderLoop::minimized_job()
     {
         g_job_system->yield();
     }
-
-    recursive_job();
 }
 
-void RenderLoop::apply_state_updates()
+void RenderLoop::apply_state_manager_updates() const
 {
-    m_frame_timing = get_frame_timing();
-
-    FrameUpdateState frame_state{};
-    frame_state.render_time_us = m_frame_timing.render_time_us;
-    g_state_manager_coordinator->rend_apply_updates(frame_state);
+    g_state_manager_coordinator->rend_apply_updates({
+        .render_time_us = m_frame_timing.render_time_us,
+    });
 }
 
 void RenderLoop::recursive_job()
@@ -80,7 +96,7 @@ void RenderLoop::recursive_job()
         shutdown_job();
 }
 
-void RenderLoop::shutdown_job()
+void RenderLoop::shutdown_job() const
 {
     m_shutdown_job();
 }

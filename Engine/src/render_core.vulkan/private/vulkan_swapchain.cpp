@@ -62,7 +62,7 @@ std::optional<SyncPoint> VulkanSwapchain::acquire_next_image()
             &m_current_image_idx);
     };
 
-    if (m_needs_recreate)
+    if (m_needs_recreate || window_extent_changed())
     {
         if (!recreate())
             return std::nullopt;
@@ -320,31 +320,13 @@ void VulkanSwapchain::retrieve_swapchain_information()
         VulkanContext.device->get_physical_device(), m_surface, &m_swapchain_info.capabilities));
 
     // Extent
-    if (m_swapchain_info.capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max())
+    if (surface_has_extent())
     {
         m_swapchain_info.extent = m_swapchain_info.capabilities.currentExtent;
     }
     else
     {
-        // Need this condition because of currentExtent can be 0xFFFFFFFF:
-        // https://registry.khronos.org/vulkan/specs/latest/man/html/VkSurfaceCapabilitiesKHR.html
-
-        VkExtent2D actualExtent = {
-            m_description.window->get_width(),
-            m_description.window->get_height(),
-        };
-
-        actualExtent.width = glm::clamp(
-            actualExtent.width,
-            m_swapchain_info.capabilities.minImageExtent.width,
-            m_swapchain_info.capabilities.maxImageExtent.width);
-        actualExtent.height = glm::clamp(
-            actualExtent.height,
-            m_swapchain_info.capabilities.minImageExtent.height,
-            m_swapchain_info.capabilities.maxImageExtent.height);
-
-        m_swapchain_info.extent.width = actualExtent.width;
-        m_swapchain_info.extent.height = actualExtent.height;
+        m_swapchain_info.extent = get_window_extent();
     }
 
     // Surface formats
@@ -399,6 +381,41 @@ void VulkanSwapchain::retrieve_swapchain_information()
             break;
         }
     }
+}
+
+bool VulkanSwapchain::surface_has_extent() const
+{
+    // currentExtent is the current width and height of the surface, or the special value (0xFFFFFFFF, 0xFFFFFFFF)
+    // indicating that the surface size will be determined by the extent of a swapchain targeting the surface.
+    // https://registry.khronos.org/vulkan/specs/latest/man/html/VkSurfaceCapabilitiesKHR.html
+    return m_swapchain_info.capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max();
+}
+
+VkExtent2D VulkanSwapchain::get_window_extent() const
+{
+    const VkSurfaceCapabilitiesKHR& capabilities = m_swapchain_info.capabilities;
+    const IRhiWindow& window = *m_description.window;
+
+    const uint32_t width = glm::clamp(
+        window.get_framebuffer_width(), capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+    const uint32_t height = glm::clamp(
+        window.get_framebuffer_height(), capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+
+    return VkExtent2D{
+        .width = width,
+        .height = height,
+    };
+}
+
+bool VulkanSwapchain::window_extent_changed() const
+{
+    // If the surface has its own extent, the driver reports the swapchain as out of date when it changes
+    if (surface_has_extent())
+        return false;
+
+    const VkExtent2D window_extent = get_window_extent();
+    return window_extent.width != m_swapchain_info.extent.width
+           || window_extent.height != m_swapchain_info.extent.height;
 }
 
 } // namespace Mizu::Vulkan
