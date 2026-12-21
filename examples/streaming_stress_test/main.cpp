@@ -65,7 +65,8 @@ constexpr float MAX_VIEW_LIFETIME = 4.0f;
 constexpr double STATS_LOG_INTERVAL = 1.0;
 
 const std::string_view SPONZA_PATH = "shared:Models/Sponza/glTF/Sponza.gltf";
-constexpr float SPONZA_SCALE = 0.05f;
+// Sponza's root node already scales it by 0.008.
+constexpr float SPONZA_SCALE = 6.25f;
 
 constexpr double SPONZA_FLICKER_FIRST_TIME = 30.0;
 constexpr double SPONZA_FLICKER_INTERVAL = 20.0;
@@ -74,7 +75,6 @@ constexpr float SPONZA_FLICKER_EVICT_WAIT = 3.0f;
 struct StressAsset
 {
     std::string_view path;
-    glm::vec3 base_rotation;
     float min_scale;
     float max_scale;
     float spawn_weight;
@@ -85,21 +85,18 @@ constexpr size_t NUM_SPAWNABLE_ASSETS = 3;
 const std::array<StressAsset, NUM_SPAWNABLE_ASSETS> SPAWNABLE_ASSETS = {{
     {
         .path = "shared:Models/FlightHelmet/glTF/FlightHelmet.gltf",
-        .base_rotation = glm::vec3(0.0f),
         .min_scale = 1.0f,
         .max_scale = 6.0f,
         .spawn_weight = 1.0f,
     },
     {
         .path = "shared:Models/DamagedHelmet/glTF/DamagedHelmet.gltf",
-        .base_rotation = glm::vec3(glm::half_pi<float>(), 0.0f, 0.0f),
         .min_scale = 0.3f,
         .max_scale = 2.5f,
         .spawn_weight = 3.0f,
     },
     {
         .path = "shared:Models/Avocado/glTF/Avocado.gltf",
-        .base_rotation = glm::vec3(0.0f, glm::pi<float>(), 0.0f),
         .min_scale = 8.0f,
         .max_scale = 60.0f,
         .spawn_weight = 1.5f,
@@ -631,7 +628,7 @@ class StreamingStressTestSimulation : public GameSimulation
 
         TransformDynamicState transform_ds{};
         transform_ds.translation = position;
-        transform_ds.rotation = asset.base_rotation + glm::vec3(0.0f, random_float(0.0f, glm::two_pi<float>()), 0.0f);
+        transform_ds.rotation = glm::angleAxis(random_float(0.0f, glm::two_pi<float>()), glm::vec3(0.0f, 1.0f, 0.0f));
         transform_ds.scale = glm::vec3(random_float(asset.min_scale, asset.max_scale));
 
         PrefabController controller = m_prefab_manager.create(m_asset_handles[asset_index], transform_ds);
@@ -757,7 +754,7 @@ class StreamingStressTestSimulation : public GameSimulation
 
             TransformDynamicState& transform_ds = instance.controller.edit_transform_ds();
             transform_ds.translation = instance.position;
-            transform_ds.rotation.y += instance.spin_speed * fdt;
+            transform_ds.rotation *= glm::angleAxis(instance.spin_speed * fdt, glm::vec3(0.0f, 1.0f, 0.0f));
         }
     }
 

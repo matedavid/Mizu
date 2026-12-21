@@ -58,13 +58,8 @@ static bool volume_contains(const RenderSettingsRegistry::RenderSettingsVolumeIn
             }
             else if constexpr (std::is_same_v<TShape, RenderSettingsVolumeDynamicState::Box>)
             {
-                glm::mat4 rotation{1.0f};
-                rotation = glm::rotate(rotation, transform_ds.rotation.x, glm::vec3(1.0f, 0.0f, 0.0f));
-                rotation = glm::rotate(rotation, transform_ds.rotation.y, glm::vec3(0.0f, 1.0f, 0.0f));
-                rotation = glm::rotate(rotation, transform_ds.rotation.z, glm::vec3(0.0f, 0.0f, 1.0f));
-
                 const glm::vec3 local_position =
-                    glm::transpose(glm::mat3(rotation)) * (position - transform_ds.translation);
+                    glm::inverse(transform_ds.rotation) * (position - transform_ds.translation);
 
                 return glm::all(glm::lessThanEqual(glm::abs(local_position), shape.half_extents));
             }

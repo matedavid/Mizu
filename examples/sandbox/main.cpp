@@ -41,7 +41,8 @@ class SandboxSimulation : public GameSimulation
 
         const PrefabAssetHandle sponza_handle =
             asset_registry.get_prefab_handle("shared:Models/Sponza/glTF/Sponza.gltf");
-        m_sponza_controller = m_prefab_manager.create(sponza_handle, TransformDynamicState{.scale = glm::vec3{0.05f}});
+        // Sponza's root node already scales it by 0.008.
+        m_sponza_controller = m_prefab_manager.create(sponza_handle, TransformDynamicState{.scale = glm::vec3{6.25f}});
 
         const PrefabAssetHandle suzanne_handle =
             asset_registry.get_prefab_handle("shared:Models/Suzanne/glTF/Suzanne.gltf");
@@ -204,13 +205,15 @@ class SandboxSimulation : public GameSimulation
         if (m_suzanne_controller0.is_valid())
         {
             TransformDynamicState& suzanne_ds = m_suzanne_controller0.edit_transform_ds();
-            suzanne_ds.rotation.y = glm::radians(static_cast<float>(time * 10.0f));
+            suzanne_ds.rotation =
+                glm::angleAxis(glm::radians(static_cast<float>(time * 10.0f)), glm::vec3(0.0f, 1.0f, 0.0f));
         }
 
         if (m_suzanne_controller1.is_valid())
         {
             TransformDynamicState& suzanne_ds = m_suzanne_controller1.edit_transform_ds();
-            suzanne_ds.rotation.y = glm::radians(static_cast<float>(-time * 20.0f));
+            suzanne_ds.rotation =
+                glm::angleAxis(glm::radians(static_cast<float>(-time * 20.0f)), glm::vec3(0.0f, 1.0f, 0.0f));
         }
 
         if (time > 10.0f && m_suzanne_controller1.is_valid())

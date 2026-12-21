@@ -40,6 +40,12 @@ class TransformRegistry : public TransformStateManagerConsumer
     struct TransformInfoSlot
     {
         TransformInfo transform_info{};
+
+        glm::mat4 local_transform{1.0f};
+
+        uint32_t parent = INVALID_SLOT_U32;
+        std::vector<uint32_t> children{};
+
         bool occupied = false;
         bool dirty = false;
     };
@@ -57,6 +63,7 @@ class TransformRegistry : public TransformStateManagerConsumer
 
     std::shared_ptr<BufferResource> m_transform_info_buffer{};
 
+    void update_world_transform(uint32_t slot_index);
     void mark_dirty(uint32_t slot_index);
 };
 

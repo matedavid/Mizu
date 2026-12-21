@@ -1,7 +1,5 @@
 #include "prefab_cooker.h"
 
-#include <utility>
-
 #include "base/debug/assert.h"
 #include "base/debug/profiling.h"
 
@@ -26,28 +24,21 @@ void PrefabCooker::cook(const CookRequest& request, const CookContext& context, 
     }
 
     const PrefabAssetMetadata metadata{
-        .num_meshes = static_cast<uint32_t>(payload->mesh_info.size()),
+        .num_meshes = static_cast<uint32_t>(payload->meshes.size()),
+        .num_nodes = static_cast<uint32_t>(payload->nodes.size()),
     };
 
-    const size_t total_size = prefab_serialized_metadata_size(metadata)
-                              + metadata.num_meshes * sizeof(std::declval<MeshAssetHandle>().get_id()) * 2;
+    const size_t total_size = prefab_serialized_metadata_size(metadata) + metadata.get_total_size_bytes();
 
     std::span<uint8_t> data = context.allocator.allocate(total_size);
     MIZU_ASSERT(data.size() == total_size, "Failed to allocated data for Prefab");
 
-    size_t data_offset = prefab_serialize_metadata(metadata, data);
-
-    for (const PrefabMeshInfo& mesh_info : payload->mesh_info)
-    {
-        const uint64_t mesh_id = mesh_info.mesh_handle.get_id();
-        const uint64_t material_id = mesh_info.material_handle.get_id();
-
-        memcpy(data.data() + data_offset, &mesh_id, sizeof(mesh_id));
-        data_offset += sizeof(mesh_id);
-
-        memcpy(data.data() + data_offset, &material_id, sizeof(material_id));
-        data_offset += sizeof(material_id);
-    }
+    const size_t data_offset = prefab_serialize_metadata(metadata, data);
+    memcpy(data.data() + data_offset, payload->meshes.data(), payload->meshes.size() * sizeof(PrefabMeshInfo));
+    memcpy(
+        data.data() + data_offset + metadata.get_nodes_offset(),
+        payload->nodes.data(),
+        payload->nodes.size() * sizeof(PrefabNode));
 
     const std::string filename = std::to_string(get_prefab_asset_id(request.virtual_path));
     outputs.push_back({

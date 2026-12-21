@@ -12,7 +12,8 @@ namespace Mizu
 
 struct PrefabCookPayload
 {
-    std::vector<PrefabMeshInfo> mesh_info;
+    std::vector<PrefabMeshInfo> meshes;
+    std::vector<PrefabNode> nodes;
 };
 
 class PrefabCooker : public IAssetCooker

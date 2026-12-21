@@ -2,9 +2,13 @@
 
 #include <cstdint>
 #include <cstring>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
+#include <type_traits>
 
 #include "base/containers/inplace_vector.h"
 #include "base/debug/assert.h"
@@ -21,8 +25,7 @@
 namespace Mizu
 {
 
-constexpr uint32_t MAX_NUM_MESH_LODS = 10;
-static_assert(MAX_NUM_MESH_LODS <= UINT8_MAX);
+constexpr uint8_t MAX_NUM_MESH_LODS = 10;
 // Safe alignment so that any vertex component (up to float4) can be read in place regardless of verted_stride.
 constexpr uint64_t MESH_FILE_SEGMENT_ALIGNMENT = 16;
 
@@ -255,17 +258,35 @@ struct MaterialAssetMetadata
     inplace_vector<TextureAssetHandle, MAX_TEXTURES_PER_MATERIAL> texture_handles{};
 };
 
+struct PrefabNode
+{
+    static constexpr uint32_t INVALID_NODE = std::numeric_limits<uint32_t>::max();
+
+    uint32_t parent = INVALID_NODE;
+
+    glm::vec3 translation{0.0f};
+    glm::quat rotation = glm::identity<glm::quat>();
+    glm::vec3 scale{1.0f};
+};
+
 struct PrefabMeshInfo
 {
     MeshAssetHandle mesh_handle;
     MaterialAssetHandle material_handle;
+    uint32_t node_index = 0;
 };
+
+static_assert(std::is_trivially_copyable_v<PrefabNode>);
+static_assert(std::is_trivially_copyable_v<PrefabMeshInfo>);
 
 struct PrefabAssetMetadata
 {
     uint32_t num_meshes = 0;
+    uint32_t num_nodes = 0;
 
-    uint64_t get_total_size_bytes() const { return num_meshes * sizeof(PrefabMeshInfo); }
+    // Layout is always [ meshes | nodes ]
+    uint64_t get_nodes_offset() const { return num_meshes * sizeof(PrefabMeshInfo); }
+    uint64_t get_total_size_bytes() const { return get_nodes_offset() + num_nodes * sizeof(PrefabNode); }
 };
 
 struct ShaderAssetMetadata

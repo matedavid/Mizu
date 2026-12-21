@@ -1,5 +1,8 @@
 #include "world/prefab/prefab_manager.h"
 
+#include <ranges>
+#include <span>
+
 #include "asset/asset_loader.h"
 #include "base/debug/assert.h"
 #include "base/types/uuid.h"
@@ -90,14 +93,19 @@ void PrefabManager::destroy(PrefabController controller)
 
     PrefabEntry& entry = it->second;
 
-    if (entry.owns_transform_handle)
-    {
-        g_transform_state_manager->sim_destroy(entry.transform_handle);
-    }
-
     for (const StaticMeshHandle& mesh_handle : entry.static_meshes)
     {
         g_static_mesh_state_manager->sim_destroy(mesh_handle);
+    }
+
+    for (const TransformHandle& node_transform : entry.node_transforms | std::views::reverse)
+    {
+        g_transform_state_manager->sim_destroy(node_transform);
+    }
+
+    if (entry.owns_transform_handle)
+    {
+        g_transform_state_manager->sim_destroy(entry.transform_handle);
     }
 
     m_prefab_entries_map.erase(it);
@@ -123,6 +131,7 @@ PrefabController PrefabManager::create_internal(
     entry.id = static_cast<size_t>(UUID{});
     entry.prefab_handle = handle;
     entry.transform_handle = transform_handle;
+    entry.node_transforms.reserve(record->metadata.num_nodes);
     entry.static_meshes.reserve(record->metadata.num_meshes);
     entry.owns_transform_handle = owns_transform_handle;
 
@@ -133,14 +142,34 @@ PrefabController PrefabManager::create_internal(
         return invalid_controller;
     }
 
-    const size_t element_count = record->metadata.get_total_size_bytes() / sizeof(PrefabMeshInfo);
-    std::span<const PrefabMeshInfo> prefab_payload{
-        reinterpret_cast<const PrefabMeshInfo*>(payload.data()), element_count};
+    const std::span meshes{reinterpret_cast<const PrefabMeshInfo*>(payload.data()), record->metadata.num_meshes};
+    const std::span nodes{
+        reinterpret_cast<const PrefabNode*>(payload.data() + record->metadata.get_nodes_offset()),
+        record->metadata.num_nodes};
 
-    for (const PrefabMeshInfo& info : prefab_payload)
+    for (const PrefabNode& node : nodes)
     {
+        const bool is_root = (node.parent == PrefabNode::INVALID_NODE);
+        MIZU_ASSERT(is_root || node.parent < entry.node_transforms.size(), "Prefab node appears before its parent");
+
+        const TransformStaticState node_ss{
+            .parent = is_root ? entry.transform_handle : entry.node_transforms[node.parent],
+        };
+        const TransformDynamicState node_ds{
+            .translation = node.translation,
+            .rotation = node.rotation,
+            .scale = node.scale,
+        };
+
+        entry.node_transforms.push_back(g_transform_state_manager->sim_create(node_ss, node_ds));
+    }
+
+    for (const PrefabMeshInfo& info : meshes)
+    {
+        MIZU_ASSERT(info.node_index < entry.node_transforms.size(), "Invalid prefab node index {}", info.node_index);
+
         const StaticMeshStaticState mesh_ss{
-            .transform_handle = entry.transform_handle,
+            .transform_handle = entry.node_transforms[info.node_index],
             .mesh_handle = info.mesh_handle,
             .material_handle = info.material_handle,
         };

@@ -240,13 +240,14 @@ template <>
 struct MetadataTraits<PrefabAssetMetadata>
 {
     static constexpr MetadataType type = MetadataType::Prefab;
-    static constexpr uint32_t version = 1;
+    static constexpr uint32_t version = 3;
 };
 
 template <typename Archive, MetadataOf<PrefabAssetMetadata> T>
 void serialize_fields(Archive& ar, T& metadata)
 {
     ar.field(metadata.num_meshes);
+    ar.field(metadata.num_nodes);
 }
 
 bool validate(const PrefabAssetMetadata&)
