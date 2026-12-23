@@ -19,7 +19,6 @@
 #include "vulkan_image_resource.h"
 #include "vulkan_pipeline.h"
 #include "vulkan_queue.h"
-#include "vulkan_sampler_state.h"
 #include "vulkan_shader.h"
 #include "vulkan_swapchain.h"
 #include "vulkan_synchronization.h"
@@ -144,6 +143,8 @@ VulkanDevice::VulkanDevice(const DeviceCreationDescription& desc)
     vkGetPhysicalDeviceMemoryProperties(m_physical_device, &m_memory_properties);
 
     VulkanContext.device = this;
+
+    m_resources = std::make_unique<VulkanResources>(m_retire_queue);
     create_device(requirements);
 
     VulkanContext.descriptor_set_layout_cache = std::make_unique<VulkanDescriptorSetLayoutCache>();
@@ -188,6 +189,9 @@ VulkanDevice::~VulkanDevice()
     // NOTE: Order of destruction matters
 
     wait_idle();
+
+    m_retire_queue.flush(get_last_submitted_sync_points());
+    m_resources.reset();
 
     destroy_device_objects();
 
@@ -1157,9 +1161,9 @@ std::shared_ptr<Shader> VulkanDevice::create_shader(const ShaderDescription& des
     return std::make_shared<VulkanShader>(desc);
 }
 
-std::shared_ptr<SamplerState> VulkanDevice::create_sampler_state(const SamplerStateDescription& desc) const
+SamplerHandle VulkanDevice::create_sampler(const SamplerStateDescription& desc)
 {
-    return std::make_shared<VulkanSamplerState>(desc);
+    return m_resources->samplers.create(desc);
 }
 
 std::shared_ptr<Pipeline> VulkanDevice::create_pipeline(const GraphicsPipelineDescription& desc) const

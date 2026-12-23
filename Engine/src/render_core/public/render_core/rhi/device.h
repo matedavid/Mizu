@@ -8,15 +8,19 @@
 #include <utility>
 #include <variant>
 
+#include "base/debug/assert.h"
+
 #include "mizu_render_core_module.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/gpu_heap.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
 #include "render_core/rhi/queue.h"
 #include "render_core/rhi/retire_queue.h"
+#include "render_core/rhi/sampler_state.h"
 
 namespace Mizu
 {
@@ -26,7 +30,6 @@ class AccelerationStructure;
 class Fence;
 class GpuAllocator;
 class Pipeline;
-class SamplerState;
 class Shader;
 class Swapchain;
 struct AccelerationStructureDescription;
@@ -35,7 +38,6 @@ struct ComputePipelineDescription;
 struct GraphicsPipelineDescription;
 struct ImageDescription;
 struct RayTracingPipelineDescription;
-struct SamplerStateDescription;
 struct ShaderDescription;
 struct SwapchainDescription;
 
@@ -151,7 +153,7 @@ class MIZU_RENDER_CORE_API Device
     virtual Queue& get_queue(CommandBufferType type) const = 0;
     virtual Queue& get_sparse_queue() const = 0;
 
-    // Creation functions
+    // Resources
 
     virtual std::shared_ptr<BufferResource> create_buffer(
         const BufferDescription& desc,
@@ -174,7 +176,7 @@ class MIZU_RENDER_CORE_API Device
 
     virtual std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const = 0;
     virtual std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const = 0;
-    virtual std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const = 0;
+    virtual SamplerHandle create_sampler(const SamplerStateDescription& desc) = 0;
 
     virtual std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const = 0;
     virtual std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const = 0;
@@ -198,6 +200,29 @@ class MIZU_RENDER_CORE_API Device
     virtual std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const = 0;
 
     virtual std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const = 0;
+
+    template <typename T>
+    const T& get(Handle<T> handle) const
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to get an invalid handle");
+        return handle.m_pool->get(handle);
+    }
+
+    // Goes through the RetireQueue to account for frames in flight
+    template <typename T>
+    void destroy(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to destroy an invalid handle");
+        handle.m_pool->destroy(handle);
+    }
+
+    // Does not go through the RetireQueue, destroys resource immediately
+    template <typename T>
+    void destroy_immediate(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to destroy an invalid handle");
+        handle.m_pool->destroy_immediate(handle);
+    }
 
     // Memory
 

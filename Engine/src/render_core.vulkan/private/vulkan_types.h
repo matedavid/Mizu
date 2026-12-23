@@ -10,6 +10,7 @@
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
 #include "render_core/rhi/render_pass.h"
+#include "render_core/rhi/sampler_state.h"
 #include "render_core/rhi/swapchain.h"
 
 #include "vulkan_core.h"
@@ -18,13 +19,17 @@ namespace Mizu::Vulkan
 {
 
 VkBufferUsageFlags get_vulkan_buffer_usage(BufferUsageBits usage);
+VkIndexType get_vulkan_index_type(IndexBufferFormat format);
 
 VkImageType get_vulkan_image_type(ImageType type);
 VkFormat get_vulkan_image_format(ImageFormat format);
 VkImageLayout get_vulkan_image_resource_state(ImageResourceState state);
 VkImageUsageFlags get_vulkan_image_usage(ImageUsageBits usage, ImageFormat format);
 VkImageCreateFlags get_vulkan_image_flags(ImageFlagBits flags, ImageType type);
-VkIndexType get_vulkan_index_type(IndexBufferFormat format);
+
+VkFilter get_vulkan_filter(ImageFilter filter);
+VkSamplerAddressMode get_vulkan_sampler_address_mode(ImageAddressMode mode);
+VkBorderColor get_vulkan_border_color(BorderColor color);
 
 VkSharingMode get_vulkan_sharing_mode(ResourceSharingMode mode);
 

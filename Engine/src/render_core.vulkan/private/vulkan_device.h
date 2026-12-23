@@ -9,6 +9,7 @@
 
 #include "vulkan_core.h"
 #include "vulkan_queue.h"
+#include "vulkan_resources.h"
 
 namespace Mizu::Vulkan
 {
@@ -78,7 +79,7 @@ class VulkanDevice : public Device
 
     std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
     std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const override;
-    std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const override;
+    SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 
     std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const override;
     std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const override;
@@ -97,6 +98,8 @@ class VulkanDevice : public Device
     std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const override;
 
     std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const override;
+
+    VulkanResources& get_resources() const { return *m_resources; }
 
     // Memory
 
@@ -135,6 +138,8 @@ class VulkanDevice : public Device
     VulkanQueue* m_compute_queue = nullptr;
     VulkanQueue* m_transfer_queue = nullptr;
     VulkanQueue* m_sparse_queue = nullptr;
+
+    std::unique_ptr<VulkanResources> m_resources;
 
     struct ThreadCommandInfo
     {

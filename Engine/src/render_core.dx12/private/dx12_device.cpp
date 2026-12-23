@@ -14,7 +14,6 @@
 #include "dx12_image_resource.h"
 #include "dx12_pipeline.h"
 #include "dx12_root_signature.h"
-#include "dx12_sampler_state.h"
 #include "dx12_shader.h"
 #include "dx12_swapchain.h"
 #include "dx12_synchronization.h"
@@ -212,6 +211,8 @@ Dx12Device::Dx12Device([[maybe_unused]] const DeviceCreationDescription& desc)
 
     Dx12Context.device = this;
 
+    m_resources = std::make_unique<Dx12Resources>(m_retire_queue);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
     if (Dx12Context.validations_enabled)
     {
@@ -276,6 +277,9 @@ Dx12Device::~Dx12Device()
     // NOTE: Order of destruction matters
 
     wait_idle();
+
+    m_retire_queue.flush(get_last_submitted_sync_points());
+    m_resources.reset();
 
     destroy_device_objects();
 
@@ -710,9 +714,9 @@ std::shared_ptr<Shader> Dx12Device::create_shader(const ShaderDescription& desc)
     return std::make_shared<Dx12Shader>(desc);
 }
 
-std::shared_ptr<SamplerState> Dx12Device::create_sampler_state(const SamplerStateDescription& desc) const
+SamplerHandle Dx12Device::create_sampler(const SamplerStateDescription& desc)
 {
-    return std::make_shared<Dx12SamplerState>(desc);
+    return m_resources->samplers.create(desc);
 }
 
 std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const GraphicsPipelineDescription& desc) const

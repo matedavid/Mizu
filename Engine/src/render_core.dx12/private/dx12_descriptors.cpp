@@ -187,10 +187,9 @@ static void add_sampler_handle(
     const Dx12DescriptorAllocation& sampler_allocation,
     uint32_t offset)
 {
-    MIZU_ASSERT(std::holds_alternative<std::shared_ptr<SamplerState>>(write.value), "Invalid variant value");
-    const auto& sampler = std::get<std::shared_ptr<SamplerState>>(write.value);
-
-    const Dx12SamplerState& native_sampler = static_cast<const Dx12SamplerState&>(*sampler);
+    MIZU_ASSERT(std::holds_alternative<SamplerHandle>(write.value), "Invalid variant value");
+    const SamplerHandle sampler = std::get<SamplerHandle>(write.value);
+    const Dx12SamplerState& native_sampler = Dx12Context.device->get_resources().samplers.get(sampler);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE src_handle = native_sampler.handle();
     const D3D12_CPU_DESCRIPTOR_HANDLE dest_handle =

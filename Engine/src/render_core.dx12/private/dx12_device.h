@@ -11,6 +11,7 @@
 
 #include "dx12_core.h"
 #include "dx12_queue.h"
+#include "dx12_resources.h"
 
 namespace Mizu::Dx12
 {
@@ -74,7 +75,7 @@ class Dx12Device : public Device
 
     std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
     std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const override;
-    std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const override;
+    SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 
     std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const override;
     std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const override;
@@ -93,6 +94,8 @@ class Dx12Device : public Device
     std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const override;
 
     std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const override;
+
+    Dx12Resources& get_resources() const { return *m_resources; }
 
     // Memory
 
@@ -115,6 +118,8 @@ class Dx12Device : public Device
     Dx12Queue* m_graphics_queue = nullptr;
     Dx12Queue* m_compute_queue = nullptr;
     Dx12Queue* m_transfer_queue = nullptr;
+
+    std::unique_ptr<Dx12Resources> m_resources;
 
     struct ThreadCommandInfo
     {

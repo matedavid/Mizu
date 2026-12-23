@@ -50,6 +50,17 @@ VkBufferUsageFlags get_vulkan_buffer_usage(BufferUsageBits usage)
     return vulkan_usage;
 }
 
+VkIndexType get_vulkan_index_type(IndexBufferFormat format)
+{
+    switch (format)
+    {
+    case IndexBufferFormat::UInt16:
+        return VK_INDEX_TYPE_UINT16;
+    case IndexBufferFormat::UInt32:
+        return VK_INDEX_TYPE_UINT32;
+    }
+}
+
 VkImageType get_vulkan_image_type(ImageType type)
 {
     switch (type)
@@ -158,14 +169,48 @@ VkImageCreateFlags get_vulkan_image_flags(ImageFlagBits flags, ImageType type)
     return vulkan_flags;
 }
 
-VkIndexType get_vulkan_index_type(IndexBufferFormat format)
+VkFilter get_vulkan_filter(ImageFilter filter)
 {
-    switch (format)
+    switch (filter)
     {
-    case IndexBufferFormat::UInt16:
-        return VK_INDEX_TYPE_UINT16;
-    case IndexBufferFormat::UInt32:
-        return VK_INDEX_TYPE_UINT32;
+    case ImageFilter::Nearest:
+        return VK_FILTER_NEAREST;
+    case ImageFilter::Linear:
+        return VK_FILTER_LINEAR;
+    }
+}
+
+VkSamplerAddressMode get_vulkan_sampler_address_mode(ImageAddressMode mode)
+{
+    switch (mode)
+    {
+    case ImageAddressMode::Repeat:
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    case ImageAddressMode::MirroredRepeat:
+        return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case ImageAddressMode::ClampToEdge:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    case ImageAddressMode::ClampToBorder:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    }
+}
+
+VkBorderColor get_vulkan_border_color(BorderColor color)
+{
+    switch (color)
+    {
+    case BorderColor::FloatTransparentBlack:
+        return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    case BorderColor::IntTransparentBlack:
+        return VK_BORDER_COLOR_INT_TRANSPARENT_BLACK;
+    case BorderColor::FloatOpaqueBlack:
+        return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+    case BorderColor::IntOpaqueBlack:
+        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    case BorderColor::FloatOpaqueWhite:
+        return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    case BorderColor::IntOpaqueWhite:
+        return VK_BORDER_COLOR_INT_OPAQUE_WHITE;
     }
 }
 

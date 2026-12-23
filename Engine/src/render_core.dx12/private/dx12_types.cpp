@@ -40,6 +40,17 @@ D3D12_RESOURCE_STATES get_dx12_buffer_resource_state(BufferResourceState state)
     }
 }
 
+DXGI_FORMAT get_dx12_index_format(IndexBufferFormat format)
+{
+    switch (format)
+    {
+    case IndexBufferFormat::UInt16:
+        return DXGI_FORMAT_R16_UINT;
+    case IndexBufferFormat::UInt32:
+        return DXGI_FORMAT_R32_UINT;
+    }
+}
+
 DXGI_FORMAT get_dx12_image_format(ImageFormat format)
 {
     switch (format)
@@ -66,17 +77,6 @@ DXGI_FORMAT get_dx12_image_format(ImageFormat format)
         return DXGI_FORMAT_B8G8R8A8_UNORM;
     case ImageFormat::D32_SFLOAT:
         return DXGI_FORMAT_D32_FLOAT;
-    }
-}
-
-DXGI_FORMAT get_dx12_index_format(IndexBufferFormat format)
-{
-    switch (format)
-    {
-    case IndexBufferFormat::UInt16:
-        return DXGI_FORMAT_R16_UINT;
-    case IndexBufferFormat::UInt32:
-        return DXGI_FORMAT_R32_UINT;
     }
 }
 
@@ -161,6 +161,57 @@ D3D12_BARRIER_LAYOUT get_dx12_image_barrier_layout(ImageResourceState state)
         return D3D12_BARRIER_LAYOUT_DIRECT_QUEUE_GENERIC_READ_COMPUTE_QUEUE_ACCESSIBLE;
     case ImageResourceState::Present:
         return D3D12_BARRIER_LAYOUT_PRESENT;
+    }
+}
+
+D3D12_FILTER get_dx12_filter(ImageFilter minification, ImageFilter magnification_filter)
+{
+    if (minification == ImageFilter::Nearest && magnification_filter == ImageFilter::Nearest)
+    {
+        return D3D12_FILTER_MIN_MAG_MIP_POINT;
+    }
+    else if (minification == ImageFilter::Linear && magnification_filter == ImageFilter::Linear)
+    {
+        return D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    }
+    else if (minification == ImageFilter::Linear && magnification_filter == ImageFilter::Nearest)
+    {
+        return D3D12_FILTER_MIN_LINEAR_MAG_MIP_POINT;
+    }
+    else // minification == ImageFilter::Nearest && magnification_filter == ImageFilter::Linear
+    {
+        return D3D12_FILTER_MIN_POINT_MAG_LINEAR_MIP_POINT;
+    }
+}
+
+D3D12_TEXTURE_ADDRESS_MODE get_dx12_sampler_address_mode(ImageAddressMode mode)
+{
+    switch (mode)
+    {
+    case ImageAddressMode::Repeat:
+        return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    case ImageAddressMode::MirroredRepeat:
+        return D3D12_TEXTURE_ADDRESS_MODE_MIRROR;
+    case ImageAddressMode::ClampToEdge:
+        return D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    case ImageAddressMode::ClampToBorder:
+        return D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+    }
+}
+
+std::array<float, 4> get_dx12_border_color(BorderColor color)
+{
+    switch (color)
+    {
+    case BorderColor::FloatTransparentBlack:
+    case BorderColor::IntTransparentBlack:
+        return {0.0f, 0.0f, 0.0f, 0.0f};
+    case BorderColor::FloatOpaqueBlack:
+    case BorderColor::IntOpaqueBlack:
+        return {0.0f, 0.0f, 0.0f, 1.0f};
+    case BorderColor::FloatOpaqueWhite:
+    case BorderColor::IntOpaqueWhite:
+        return {1.0f, 1.0f, 1.0f, 1.0f};
     }
 }
 

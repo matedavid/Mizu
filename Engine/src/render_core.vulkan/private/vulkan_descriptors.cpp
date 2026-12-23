@@ -170,8 +170,8 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
             break;
         }
         case ShaderResourceType::SamplerState: {
-            const std::shared_ptr<SamplerState>& sampler = std::get<std::shared_ptr<SamplerState>>(w.value);
-            const VulkanSamplerState& native_sampler = static_cast<const VulkanSamplerState&>(*sampler);
+            const SamplerHandle sampler = std::get<SamplerHandle>(w.value);
+            const VulkanSamplerState& native_sampler = VulkanContext.device->get_resources().samplers.get(sampler);
 
             VkDescriptorImageInfo sampler_info{};
             sampler_info.sampler = native_sampler.handle();

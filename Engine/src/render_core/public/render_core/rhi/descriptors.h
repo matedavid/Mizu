@@ -11,6 +11,7 @@
 
 #include "render_core/definitions/shader_types.h"
 #include "render_core/rhi/resource_view.h"
+#include "render_core/rhi/sampler_state.h"
 #include "render_core/rhi/shader.h"
 
 namespace Mizu
@@ -18,7 +19,6 @@ namespace Mizu
 
 // Forward declarations
 class AccelerationStructure;
-class SamplerState;
 
 // clang-format off
 #define MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(_name)                       \
@@ -68,7 +68,7 @@ class SamplerState;
     X(StructuredBufferUav, ShaderResourceType::StructuredBufferUav, BufferResourceView)   \
     X(ByteAddressBufferSrv, ShaderResourceType::ByteAddressBufferSrv, BufferResourceView) \
     X(ByteAddressBufferUav, ShaderResourceType::ByteAddressBufferUav, BufferResourceView) \
-    X(SamplerState, ShaderResourceType::SamplerState, std::shared_ptr<SamplerState>)      \
+    X(SamplerState, ShaderResourceType::SamplerState, SamplerHandle)                      \
     X(AccelerationStructure, ShaderResourceType::AccelerationStructure, AccelerationStructureView)
 
 struct DescriptorItem
@@ -97,7 +97,7 @@ using WriteDescriptorValueT = std::variant<
     BufferResourceView,
     ImageResourceView,
     AccelerationStructureView,
-    std::shared_ptr<SamplerState>>;
+    SamplerHandle>;
 // clang-format on
 
 struct WriteDescriptor
