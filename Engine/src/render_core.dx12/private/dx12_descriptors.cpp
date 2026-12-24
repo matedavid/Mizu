@@ -312,6 +312,8 @@ uint32_t Dx12TransientDescriptorManager::allocate(uint32_t count)
     if (count == 0)
         return 0;
 
+    std::lock_guard lock(m_mutex);
+
     MIZU_ASSERT(
         m_current_head + count <= m_pool_end,
         "Can't allocate {} descriptors, head would be at {} which exceeds current pool end {}",
@@ -331,6 +333,8 @@ void Dx12TransientDescriptorManager::reset(uint32_t pool_idx)
         "Invalid pool index {} for transient descriptor manager with {} pools",
         pool_idx,
         m_num_pools);
+
+    std::lock_guard lock(m_mutex);
 
     m_current_head = m_offset + pool_idx * m_count_per_pool;
     m_pool_end = m_current_head + m_count_per_pool;

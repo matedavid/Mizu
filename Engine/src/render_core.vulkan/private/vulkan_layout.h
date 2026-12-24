@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <optional>
 #include <unordered_map>
 
@@ -25,7 +26,8 @@ class VulkanDescriptorSetLayoutCache
   private:
     std::unordered_map<DescriptorSetLayoutKey, DescriptorSetLayoutHandle, LayoutKeyHasher> m_handles{};
     std::unordered_map<DescriptorSetLayoutHandle, VkDescriptorSetLayout> m_cache{};
-    DescriptorSetLayoutHandle m_empty_layout_handle{};
+
+    mutable std::mutex m_mutex{};
 };
 
 class VulkanPipelineLayoutCache

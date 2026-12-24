@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <unordered_set>
 #include <vector>
 
@@ -50,7 +51,7 @@ class VulkanDescriptorManager
     void reset_transient(uint32_t pool_idx);
 
     std::shared_ptr<DescriptorSet> allocate_persistent(DescriptorSetLayoutHandle layout);
-    void free_persistent(VkDescriptorSet set) const;
+    void free_persistent(VkDescriptorSet set);
 
     std::shared_ptr<DescriptorSet> allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
 
@@ -60,6 +61,10 @@ class VulkanDescriptorManager
     VkDescriptorPool m_bindless_descriptor_pool{VK_NULL_HANDLE};
 
     uint32_t m_current_transient_pool_idx = 0;
+
+    std::mutex m_transient_mutex{};
+    std::mutex m_persistent_mutex{};
+    std::mutex m_bindless_mutex{};
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     std::vector<std::unordered_set<VulkanDescriptorSet*>> m_tracked_transient_resources;

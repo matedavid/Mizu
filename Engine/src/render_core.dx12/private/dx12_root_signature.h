@@ -2,6 +2,7 @@
 
 #include <array>
 #include <limits>
+#include <mutex>
 #include <unordered_map>
 
 #include "base/containers/inplace_vector.h"
@@ -31,6 +32,8 @@ class Dx12DescriptorSetLayoutCache
   private:
     std::unordered_map<DescriptorSetLayoutKey, DescriptorSetLayoutHandle, LayoutKeyHasher> m_handles{};
     std::unordered_map<DescriptorSetLayoutHandle, Dx12DescriptorSetLayoutInfo> m_cache{};
+
+    mutable std::mutex m_mutex{};
 };
 
 struct Dx12RootSignatureInfo

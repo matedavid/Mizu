@@ -24,6 +24,8 @@ DescriptorSetLayoutHandle Dx12DescriptorSetLayoutCache::create(const DescriptorS
         key.items.push_back(item);
     }
 
+    const std::lock_guard lock(m_mutex);
+
     if (const auto it = m_handles.find(key); it != m_handles.end())
     {
         return it->second;
@@ -73,12 +75,16 @@ DescriptorSetLayoutHandle Dx12DescriptorSetLayoutCache::create(const DescriptorS
 
 const Dx12DescriptorSetLayoutInfo& Dx12DescriptorSetLayoutCache::get(DescriptorSetLayoutHandle handle) const
 {
-    MIZU_ASSERT(contains(handle), "Dx12DescriptorSetLayoutCache does not contain handle {}", handle.id);
-    return m_cache.find(handle)->second;
+    const std::lock_guard lock(m_mutex);
+
+    const auto it = m_cache.find(handle);
+    MIZU_ASSERT(it != m_cache.end(), "Dx12DescriptorSetLayoutCache does not contain handle {}", handle.id);
+    return it->second;
 }
 
 bool Dx12DescriptorSetLayoutCache::contains(DescriptorSetLayoutHandle handle) const
 {
+    const std::lock_guard lock(m_mutex);
     return m_cache.find(handle) != m_cache.end();
 }
 

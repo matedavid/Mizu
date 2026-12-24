@@ -333,6 +333,8 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_transient(Descr
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
 
+    const std::lock_guard lock(m_transient_mutex);
+
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate_info.pNext = nullptr;
@@ -376,6 +378,8 @@ void VulkanDescriptorManager::reset_transient(uint32_t pool_idx)
         pool_idx,
         m_transient_descriptor_pools.size());
 
+    const std::lock_guard lock(m_transient_mutex);
+
     m_current_transient_pool_idx = pool_idx;
     VK_CHECK(vkResetDescriptorPool(
         VulkanContext.device->handle(), m_transient_descriptor_pools[m_current_transient_pool_idx], 0));
@@ -384,6 +388,8 @@ void VulkanDescriptorManager::reset_transient(uint32_t pool_idx)
 std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
+
+    const std::lock_guard lock(m_persistent_mutex);
 
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -398,8 +404,9 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(Desc
     return std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Persistent);
 }
 
-void VulkanDescriptorManager::free_persistent(VkDescriptorSet set) const
+void VulkanDescriptorManager::free_persistent(VkDescriptorSet set)
 {
+    const std::lock_guard lock(m_persistent_mutex);
     VK_CHECK(vkFreeDescriptorSets(VulkanContext.device->handle(), m_persistent_descriptor_pool, 1, &set));
 }
 
@@ -416,6 +423,8 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO_EXT;
     variable_descriptor_count_allocate_info.descriptorSetCount = 1;
     variable_descriptor_count_allocate_info.pDescriptorCounts = &variable_count;
+
+    const std::lock_guard lock(m_bindless_mutex);
 
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
