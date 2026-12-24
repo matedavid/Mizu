@@ -29,7 +29,8 @@ static_assert(
 
 Dx12CommandBuffer::Dx12CommandBuffer(CommandBufferType type) : m_type(type)
 {
-    m_command_list = Dx12Context.device->allocate_command_list(m_type, Dx12Context.current_frame_in_flight_idx);
+    m_allocation = Dx12Context.device->allocate_command_list(m_type);
+    m_command_list = m_allocation.command_list;
 
 #if MIZU_PROFILING_ENABLED
     m_tracy_ctx = Dx12Context.device->get_native_queue(m_type).get_tracy_context();
@@ -38,15 +39,13 @@ Dx12CommandBuffer::Dx12CommandBuffer(CommandBufferType type) : m_type(type)
 
 Dx12CommandBuffer::~Dx12CommandBuffer()
 {
-    Dx12Context.device->free_command_list(m_command_list, m_type);
+    Dx12Context.device->free_command_list(m_allocation, m_type);
 }
 
 void Dx12CommandBuffer::begin()
 {
-    m_command_allocator =
-        Dx12Context.device->get_thread_command_allocator(m_type, Dx12Context.current_frame_in_flight_idx);
-
-    DX12_CHECK(m_command_list->Reset(m_command_allocator, nullptr));
+    DX12_CHECK(m_allocation.command_allocator->Reset());
+    DX12_CHECK(m_command_list->Reset(m_allocation.command_allocator, nullptr));
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};

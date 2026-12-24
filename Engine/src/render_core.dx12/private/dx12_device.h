@@ -3,12 +3,12 @@
 #include <memory>
 #include <mutex>
 #include <stack>
-#include <thread>
-#include <unordered_map>
 #include <vector>
 
+#include "base/reflection/enum_traits.h"
 #include "render_core/rhi/device.h"
 
+#include "dx12_command_buffer.h"
 #include "dx12_core.h"
 #include "dx12_queue.h"
 #include "dx12_resources.h"
@@ -28,10 +28,8 @@ class Dx12Device : public Device
     bool is_queue_available(CommandBufferType type) const;
     Dx12Queue& get_native_queue(CommandBufferType type) const;
 
-    ID3D12GraphicsCommandList7* allocate_command_list(CommandBufferType type, uint32_t frame_in_flight_idx);
-    void free_command_list(ID3D12GraphicsCommandList7* command_list, CommandBufferType type);
-
-    ID3D12CommandAllocator* get_thread_command_allocator(CommandBufferType type, uint32_t frame_in_flight_idx);
+    Dx12CommandListAllocation allocate_command_list(CommandBufferType type);
+    void free_command_list(const Dx12CommandListAllocation& allocation, CommandBufferType type);
 
     D3D12_FEATURE_DATA_D3D12_OPTIONS get_feature_data_options() const { return m_feature_data_options; }
 
@@ -120,44 +118,11 @@ class Dx12Device : public Device
 
     std::unique_ptr<Dx12Resources> m_resources;
 
-    struct ThreadCommandInfo
-    {
-        struct Type
-        {
-            std::vector<ID3D12CommandAllocator*> command_allocators{};
-            std::stack<ID3D12GraphicsCommandList7*> available_command_buffers{};
-            uint32_t command_buffers_in_usage = 0;
-        };
-
-        Type graphics;
-        Type compute;
-        Type transfer;
-
-        Type& get_type(CommandBufferType type)
-        {
-            switch (type)
-            {
-            case CommandBufferType::Graphics:
-                return graphics;
-            case CommandBufferType::Compute:
-                return compute;
-            case CommandBufferType::Transfer:
-                return transfer;
-            }
-
-            MIZU_UNREACHABLE("Invalid CommandBufferType");
-        }
-    };
-
-    std::vector<ThreadCommandInfo> m_per_thread_command_info;
-    std::stack<uint32_t> m_available_per_thread_command_info_idx;
-    std::unordered_map<std::thread::id, uint32_t> m_thread_to_command_info_map;
-    std::mutex m_assign_thread_info_mutex;
+    meta::enum_array<CommandBufferType, std::stack<Dx12CommandListAllocation>> m_available_command_lists{};
+    std::mutex m_available_command_lists_mutex;
 
     void create_queues();
-    void create_per_thread_command_info();
-    ThreadCommandInfo create_thread_command_info();
-    ThreadCommandInfo::Type& get_thread_command_info(std::thread::id id, CommandBufferType type);
+    Dx12CommandListAllocation create_command_list_allocation(CommandBufferType type) const;
     void retrieve_device_capabilities();
 };
 

@@ -11,6 +11,12 @@
 namespace Mizu::Vulkan
 {
 
+struct VulkanCommandBufferAllocation
+{
+    VkCommandPool command_pool = VK_NULL_HANDLE;
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+};
+
 class VulkanCommandBuffer : public CommandBuffer
 {
   public:
@@ -114,6 +120,7 @@ class VulkanCommandBuffer : public CommandBuffer
 #endif
 
   private:
+    VulkanCommandBufferAllocation m_allocation{};
     VkCommandBuffer m_command_buffer{VK_NULL_HANDLE};
     CommandBufferType m_type;
 

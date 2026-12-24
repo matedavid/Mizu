@@ -3,10 +3,11 @@
 #include <mutex>
 #include <optional>
 #include <stack>
-#include <thread>
 
+#include "base/reflection/enum_traits.h"
 #include "render_core/rhi/device.h"
 
+#include "vulkan_command_buffer.h"
 #include "vulkan_core.h"
 #include "vulkan_queue.h"
 #include "vulkan_resources.h"
@@ -35,11 +36,8 @@ class VulkanDevice : public Device
     GraphicsApi get_api() const override { return GraphicsApi::Vulkan; }
     const DeviceProperties& get_properties() const override { return m_properties; }
 
-    VkCommandBuffer allocate_command_buffer(CommandBufferType type);
-    std::vector<VkCommandBuffer> allocate_command_buffers(uint32_t count, CommandBufferType type);
-
-    void free_command_buffer(VkCommandBuffer command_buffer, CommandBufferType type);
-    void free_command_buffers(std::span<VkCommandBuffer> command_buffers, CommandBufferType type);
+    VulkanCommandBufferAllocation allocate_command_buffer(CommandBufferType type);
+    void free_command_buffer(const VulkanCommandBufferAllocation& allocation, CommandBufferType type);
 
     std::optional<uint32_t> find_memory_type_index(HeapDomain domain, uint32_t memory_type_bits) const;
     const VkPhysicalDeviceMemoryProperties& get_memory_properties() const { return m_memory_properties; }
@@ -140,40 +138,8 @@ class VulkanDevice : public Device
 
     std::unique_ptr<VulkanResources> m_resources;
 
-    struct ThreadCommandInfo
-    {
-        struct Type
-        {
-            VkCommandPool command_pool = VK_NULL_HANDLE;
-            std::stack<VkCommandBuffer> available_command_buffers{};
-            uint32_t command_buffers_in_usage = 0;
-        };
-
-        Type graphics;
-        Type compute;
-        Type transfer;
-
-        Type& get_type(CommandBufferType type)
-        {
-            switch (type)
-            {
-            case CommandBufferType::Graphics:
-                return graphics;
-            case CommandBufferType::Compute:
-                return compute;
-            case CommandBufferType::Transfer:
-                return transfer;
-            }
-
-            MIZU_UNREACHABLE("Invalid CommandBufferType");
-        }
-    };
-
-    std::vector<ThreadCommandInfo> m_per_thread_command_info;
-
-    std::stack<uint32_t> m_available_per_thread_command_info_idx;
-    std::unordered_map<std::thread::id, uint32_t> m_thread_to_command_info_map;
-    std::mutex m_assign_thread_info_mutex;
+    meta::enum_array<CommandBufferType, std::stack<VulkanCommandBufferAllocation>> m_available_command_buffers{};
+    std::mutex m_available_command_buffers_mutex;
 
     void create_instance(const DeviceCreationDescription& desc, std::span<const char*> extensions);
     static const char* find_missing_requirement(VulkanPhysicalDeviceInfo& info, const DeviceRequirements& requirements);
@@ -181,8 +147,7 @@ class VulkanDevice : public Device
     void select_physical_device(const DeviceRequirements& requirements);
     void create_device(const DeviceRequirements& requirements);
 
-    ThreadCommandInfo create_thread_command_info();
-    ThreadCommandInfo::Type& get_thread_command_info(std::thread::id id, CommandBufferType type);
+    VulkanCommandBufferAllocation create_command_buffer_allocation(CommandBufferType type) const;
 };
 
 } // namespace Mizu::Vulkan

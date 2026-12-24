@@ -10,6 +10,12 @@
 namespace Mizu::Dx12
 {
 
+struct Dx12CommandListAllocation
+{
+    ID3D12CommandAllocator* command_allocator = nullptr;
+    ID3D12GraphicsCommandList7* command_list = nullptr;
+};
+
 class Dx12CommandBuffer : public CommandBuffer
 {
   public:
@@ -112,8 +118,8 @@ class Dx12CommandBuffer : public CommandBuffer
     ID3D12GraphicsCommandList7* handle() const { return m_command_list; }
 
   private:
-    ID3D12GraphicsCommandList7* m_command_list;
-    ID3D12CommandAllocator* m_command_allocator;
+    Dx12CommandListAllocation m_allocation{};
+    ID3D12GraphicsCommandList7* m_command_list = nullptr;
     CommandBufferType m_type;
 
     bool m_render_pass_active = false;

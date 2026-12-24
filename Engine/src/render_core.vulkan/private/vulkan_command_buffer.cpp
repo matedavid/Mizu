@@ -36,18 +36,18 @@ static_assert(
 
 VulkanCommandBuffer::VulkanCommandBuffer(CommandBufferType type) : m_type(type)
 {
-    m_command_buffer = VulkanContext.device->allocate_command_buffer(m_type);
-    MIZU_ASSERT(m_command_buffer != VK_NULL_HANDLE, "Error allocating command buffers");
+    m_allocation = VulkanContext.device->allocate_command_buffer(m_type);
+    m_command_buffer = m_allocation.command_buffer;
 }
 
 VulkanCommandBuffer::~VulkanCommandBuffer()
 {
-    VulkanContext.device->free_command_buffer(m_command_buffer, m_type);
+    VulkanContext.device->free_command_buffer(m_allocation, m_type);
 }
 
 void VulkanCommandBuffer::begin()
 {
-    VK_CHECK(vkResetCommandBuffer(m_command_buffer, 0));
+    VK_CHECK(vkResetCommandPool(VulkanContext.device->handle(), m_allocation.command_pool, 0));
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
