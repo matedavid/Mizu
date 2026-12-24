@@ -70,7 +70,7 @@ class Dx12Device : public Device
 
     AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) override;
 
-    std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
+    CommandBufferHandle create_command_buffer(CommandBufferType type) override;
     ShaderHandle create_shader(const ShaderDescription& desc) override;
     SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 

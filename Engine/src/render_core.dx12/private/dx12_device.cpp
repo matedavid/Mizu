@@ -599,9 +599,9 @@ AccelerationStructureHandle Dx12Device::create_acceleration_structure(const Acce
     return m_resources->acceleration_structures.create(desc);
 }
 
-std::shared_ptr<CommandBuffer> Dx12Device::create_command_buffer(CommandBufferType type) const
+CommandBufferHandle Dx12Device::create_command_buffer(CommandBufferType type)
 {
-    return std::make_shared<Dx12CommandBuffer>(type);
+    return m_resources->command_buffers.create(type);
 }
 
 ShaderHandle Dx12Device::create_shader(const ShaderDescription& desc)

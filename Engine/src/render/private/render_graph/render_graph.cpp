@@ -16,18 +16,23 @@ SyncPoint RenderGraph::execute(const SubmitInfo& submit_info)
 {
     MIZU_PROFILE_SCOPED;
 
+    std::vector<UniqueHandle<CommandBuffer>> command_buffers;
+    command_buffers.reserve(m_command_buffer_batches.size());
+
     for (const CommandBufferBatch& batch : m_command_buffer_batches)
     {
-        auto& command_buffer = batch.command_buffer;
+        const CommandBufferHandle handle = g_render_device->create_command_buffer(batch.type);
+        command_buffers.emplace_back(handle);
 
-        command_buffer->begin();
+        CommandBuffer& command_buffer = g_render_device->get(handle);
+        command_buffer.begin();
 
         for (const RenderGraphCmd& cmd : batch.commands)
         {
-            std::visit([&](const auto& concrete_cmd) { execute_internal(*command_buffer, concrete_cmd); }, cmd);
+            std::visit([&](const auto& concrete_cmd) { execute_internal(command_buffer, concrete_cmd); }, cmd);
         }
 
-        command_buffer->end();
+        command_buffer.end();
     }
 
     size_t final_batch_idx = m_command_buffer_batches.size();
@@ -69,7 +74,7 @@ SyncPoint RenderGraph::execute(const SubmitInfo& submit_info)
             batch_submit_info.signals = submit_info.signals;
 
         Queue& queue = g_render_device->get_queue(batch.type);
-        batch_sync_points[batch.idx] = queue.submit(*batch.command_buffer, batch_submit_info);
+        batch_sync_points[batch.idx] = queue.submit(command_buffers[batch.idx], batch_submit_info);
 
         if (batch.idx == final_batch_idx)
             final_sync_point = batch_sync_points[batch.idx];

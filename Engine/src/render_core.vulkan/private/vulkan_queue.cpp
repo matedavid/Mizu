@@ -138,7 +138,7 @@ VulkanQueue::~VulkanQueue()
 #endif
 }
 
-SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)
+SyncPoint VulkanQueue::submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -150,15 +150,16 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
         MAX_COMMAND_BUFFERS);
 
     inplace_vector<VkCommandBufferSubmitInfo, MAX_COMMAND_BUFFERS> command_buffer_infos;
-    for (const CommandBuffer* command_buffer : command_buffers)
+    for (const CommandBufferHandle command_buffer : command_buffers)
     {
+        const VulkanCommandBuffer& native_command_buffer = VulkanContext.device->get_resources().get(command_buffer);
         MIZU_ASSERT(
-            &VulkanContext.device->get_native_queue(command_buffer->get_type()) == this,
+            &VulkanContext.device->get_native_queue(native_command_buffer.get_type()) == this,
             "Command buffer can't be submitted to this queue");
 
         VkCommandBufferSubmitInfo command_buffer_info{};
         command_buffer_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-        command_buffer_info.commandBuffer = static_cast<const VulkanCommandBuffer*>(command_buffer)->handle();
+        command_buffer_info.commandBuffer = native_command_buffer.handle();
         command_buffer_info.deviceMask = 0;
 
         command_buffer_infos.push_back(command_buffer_info);
@@ -184,9 +185,10 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
         // Track the last submission using each slot, so collect_profiling_data only resets it once that work has
         // finished. The frame wait in prepare_frame doesn't cover submissions made outside the frame (e.g. async
         // uploads from job threads).
-        for (const CommandBuffer* command_buffer : command_buffers)
+        for (const CommandBufferHandle command_buffer : command_buffers)
         {
-            const VulkanCommandBuffer& native_command_buffer = static_cast<const VulkanCommandBuffer&>(*command_buffer);
+            const VulkanCommandBuffer& native_command_buffer =
+                VulkanContext.device->get_resources().get(command_buffer);
 
             const uint32_t frame_in_flight_idx = native_command_buffer.get_profiling_frame_idx();
             m_profiling_slots[frame_in_flight_idx].last_submitted_value = m_last_value;

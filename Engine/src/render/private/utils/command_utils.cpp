@@ -9,14 +9,17 @@ namespace Mizu
 
 void CommandUtils::submit_single_time(CommandBufferType type, const SubmitSingleTimeFunc& func)
 {
-    auto command = g_render_device->create_command_buffer(type);
-    command->begin();
+    const CommandBufferHandle handle = g_render_device->create_command_buffer(type);
+    CommandBuffer& command = g_render_device->get(handle);
 
-    func(*command);
+    command.begin();
 
-    command->end();
+    func(command);
 
-    g_render_device->get_queue(type).submit(*command).wait();
+    command.end();
+
+    g_render_device->get_queue(type).submit(handle).wait();
+    g_render_device->destroy_immediate(handle);
 }
 
 } // namespace Mizu

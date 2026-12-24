@@ -363,7 +363,6 @@ struct CommandBufferBatch
     bool sealed = false;
 
     std::vector<RenderGraphCmd> commands;
-    std::shared_ptr<CommandBuffer> command_buffer;
 };
 
 class MIZU_RENDER_API RenderGraphPassResources

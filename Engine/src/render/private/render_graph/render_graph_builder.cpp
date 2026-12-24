@@ -8,7 +8,6 @@
 #include <ranges>
 
 #include "base/debug/profiling.h"
-#include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/device.h"
 
 #include "render/render_graph/render_graph.h"
@@ -1189,8 +1188,6 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
 
     for (CommandBufferBatch& batch : batches)
     {
-        batch.command_buffer = g_render_device->create_command_buffer(batch.type);
-
         for (size_t pass_idx : batch.pass_indices)
         {
             const RenderGraphPassBuilder& pass_info = m_passes[pass_idx];

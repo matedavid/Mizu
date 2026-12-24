@@ -101,7 +101,7 @@ void Dx12Queue::collect_profiling_data()
 #endif
 }
 
-SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)
+SyncPoint Dx12Queue::submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -113,13 +113,14 @@ SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const Sub
         MAX_COMMAND_LISTS);
 
     inplace_vector<ID3D12CommandList*, MAX_COMMAND_LISTS> command_lists;
-    for (const CommandBuffer* command_buffer : command_buffers)
+    for (const CommandBufferHandle command_buffer : command_buffers)
     {
+        const Dx12CommandBuffer& native_command_buffer = Dx12Context.device->get_resources().get(command_buffer);
         MIZU_ASSERT(
-            &Dx12Context.device->get_native_queue(command_buffer->get_type()) == this,
+            &Dx12Context.device->get_native_queue(native_command_buffer.get_type()) == this,
             "Command buffer can't be submitted to this queue");
 
-        command_lists.push_back(static_cast<const Dx12CommandBuffer*>(command_buffer)->handle());
+        command_lists.push_back(native_command_buffer.handle());
     }
 
     const std::lock_guard lock(m_mutex);

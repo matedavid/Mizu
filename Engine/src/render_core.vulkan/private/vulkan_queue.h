@@ -25,7 +25,7 @@ class VulkanQueue : public Queue
     CommandBufferType get_type() const override { return m_type; }
 
     using Queue::submit;
-    SyncPoint submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info) override;
+    SyncPoint submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info) override;
 
     SyncPoint bind_sparse(const SparseBindBatch& batch, const SubmitInfo& info) override;
 

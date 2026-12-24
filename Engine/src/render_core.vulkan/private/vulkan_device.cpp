@@ -1039,9 +1039,9 @@ AccelerationStructureHandle VulkanDevice::create_acceleration_structure(const Ac
     return m_resources->acceleration_structures.create(desc);
 }
 
-std::shared_ptr<CommandBuffer> VulkanDevice::create_command_buffer(CommandBufferType type) const
+CommandBufferHandle VulkanDevice::create_command_buffer(CommandBufferType type)
 {
-    return std::make_shared<VulkanCommandBuffer>(type);
+    return m_resources->command_buffers.create(type);
 }
 
 ShaderHandle VulkanDevice::create_shader(const ShaderDescription& desc)

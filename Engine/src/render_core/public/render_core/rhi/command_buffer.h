@@ -351,6 +351,8 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void end_gpu_marker() = 0;
 };
 
+using CommandBufferHandle = Handle<CommandBuffer>;
+
 #define MIZU_SCOPED_GPU_MARKER(command_buffer, label) \
     command_buffer.begin_gpu_marker(label);           \
     MIZU_DEFER([&]() { command_buffer.end_gpu_marker(); })

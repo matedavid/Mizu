@@ -167,7 +167,7 @@ class MIZU_RENDER_CORE_API Device
 
     virtual AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) = 0;
 
-    virtual std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const = 0;
+    virtual CommandBufferHandle create_command_buffer(CommandBufferType type) = 0;
     virtual ShaderHandle create_shader(const ShaderDescription& desc) = 0;
     virtual SamplerHandle create_sampler(const SamplerStateDescription& desc) = 0;
 

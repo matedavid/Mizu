@@ -171,12 +171,11 @@ class Queue
 
     virtual CommandBufferType get_type() const = 0;
 
-    virtual SyncPoint submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info = {}) = 0;
+    virtual SyncPoint submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info = {}) = 0;
 
-    SyncPoint submit(CommandBuffer& command_buffer, const SubmitInfo& info = {})
+    SyncPoint submit(CommandBufferHandle command_buffer, const SubmitInfo& info = {})
     {
-        CommandBuffer* command_buffer_ptr = &command_buffer;
-        return submit(std::span<CommandBuffer*>(&command_buffer_ptr, 1), info);
+        return submit(std::span<const CommandBufferHandle>(&command_buffer, 1), info);
     }
 
     virtual SyncPoint bind_sparse(const SparseBindBatch& batch, const SubmitInfo& info = {}) = 0;
