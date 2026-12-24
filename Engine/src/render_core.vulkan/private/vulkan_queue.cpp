@@ -37,7 +37,7 @@ VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(VkSemaphore semaphore, uint64
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(const SyncPoint& point)
 {
     MIZU_ASSERT(point.is_valid(), "Can't create semaphore submit info from an invalid SyncPoint");
-    return vulkan_semaphore_submit_info(static_cast<const VulkanFence*>(point.fence)->handle(), point.value);
+    return vulkan_semaphore_submit_info(VulkanContext.device->get_resources().get(point.fence).handle(), point.value);
 }
 
 #if MIZU_PROFILING_ENABLED
@@ -104,7 +104,7 @@ VulkanQueue::VulkanQueue(VkQueue queue, uint32_t queue_family, CommandBufferType
     , m_family(queue_family)
     , m_type(type)
 {
-    m_fence = std::make_unique<VulkanFence>(0);
+    m_fence = VulkanContext.device->create_fence();
 
 #if MIZU_PROFILING_ENABLED
     const std::string_view name = get_tracy_context_name(m_type);
@@ -175,7 +175,8 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
     }
 
     m_last_value += 1;
-    signals.push_back(vulkan_semaphore_submit_info(m_fence->handle(), m_last_value));
+    signals.push_back(
+        vulkan_semaphore_submit_info(VulkanContext.device->get_resources().get(m_fence).handle(), m_last_value));
 
 #if MIZU_PROFILING_ENABLED
     if (!m_profiling_slots.empty())
@@ -209,16 +210,16 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
 
     m_pending_waits.clear();
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 namespace
 {
 
-VkDeviceMemory get_vulkan_heap_memory(const GpuHeap* heap)
+VkDeviceMemory get_vulkan_heap_memory(GpuHeapHandle heap)
 {
-    MIZU_ASSERT(heap != nullptr, "Sparse bind requires a valid heap");
-    return static_cast<const VulkanGpuHeap*>(heap)->handle();
+    MIZU_ASSERT(heap.is_valid(), "Sparse bind requires a valid heap");
+    return VulkanContext.device->get_resources().get(heap).handle();
 }
 
 VkSparseMemoryBind get_vulkan_sparse_memory_bind(
@@ -499,10 +500,10 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         sync.add_wait(wait.semaphore, wait.value);
 
     m_last_value += 1;
-    sync.add_signal(m_fence->handle(), m_last_value);
+    sync.add_signal(VulkanContext.device->get_resources().get(m_fence).handle(), m_last_value);
 
     for (const SyncPoint& signal : info.signals)
-        sync.add_signal(static_cast<const VulkanFence*>(signal.fence)->handle(), signal.value);
+        sync.add_signal(VulkanContext.device->get_resources().get(signal.fence).handle(), signal.value);
 
     VkBindSparseInfo bind_info = sync.build();
     bind_info.bufferBindCount = static_cast<uint32_t>(buffer_infos.size());
@@ -516,7 +517,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
 
     m_pending_waits.clear();
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void VulkanQueue::wait(const SyncPoint& point)
@@ -531,7 +532,7 @@ void VulkanQueue::wait(const SyncPoint& point)
 SyncPoint VulkanQueue::get_last_submitted() const
 {
     const std::lock_guard lock(m_mutex);
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void VulkanQueue::wait_idle()

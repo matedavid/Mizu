@@ -9,6 +9,14 @@
 namespace Mizu
 {
 
+SwapchainManager::~SwapchainManager()
+{
+    // Not deferred, so the surface is released before the window can be destroyed or used by another swapchain.
+    // Requires the device to be idle.
+    if (m_swapchain.is_valid())
+        g_render_device->destroy_immediate(m_swapchain.release());
+}
+
 bool SwapchainManager::init(const SwapchainManagerDescription& desc)
 {
     SwapchainDescription swapchain_desc{};
@@ -18,7 +26,7 @@ bool SwapchainManager::init(const SwapchainManagerDescription& desc)
     swapchain_desc.present_mode = desc.present_mode;
 
     m_swapchain = g_render_device->create_swapchain(swapchain_desc);
-    if (m_swapchain == nullptr)
+    if (!m_swapchain.is_valid())
     {
         MIZU_LOG_ERROR("Failed to create swapchain");
         return false;

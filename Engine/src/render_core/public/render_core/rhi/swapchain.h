@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/synchronization.h"
 
@@ -48,5 +49,7 @@ class Swapchain
     virtual uint32_t get_num_images() const = 0;
     virtual uint32_t get_current_image_idx() const = 0;
 };
+
+using SwapchainHandle = Handle<Swapchain>;
 
 } // namespace Mizu

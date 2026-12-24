@@ -304,7 +304,7 @@ void DrawListSystem::dispatch_draw_list(
 
     for (const DrawBucket& bucket : list.buckets)
     {
-        if (bucket.pipeline == nullptr)
+        if (!bucket.pipeline.is_valid())
             continue;
 
         if (gpu_driven && bucket.capacity == 0)
@@ -635,7 +635,7 @@ void DrawListSystem::cpu_dispatch_bucket(CommandBuffer& command, const DrawListE
 {
 #if MIZU_DEBUG
     // TODO: Should probably pass the actual pipeline hash
-    const std::string pipeline_debug = "Pipeline: " + std::to_string((uint64_t)bucket.pipeline.get());
+    const std::string pipeline_debug = "Pipeline: " + std::to_string(bucket.pipeline.get_index());
     MIZU_SCOPED_GPU_MARKER(command, pipeline_debug.c_str());
 #endif
 

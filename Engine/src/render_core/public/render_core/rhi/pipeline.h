@@ -1,22 +1,19 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include <memory>
 
 #include "base/containers/inplace_vector.h"
 #include "base/utils/enum_utils.h"
 #include "base/utils/hash.h"
 
-#include "mizu_render_core_module.h"
 #include "render_core/definitions/shader_types.h"
 #include "render_core/rhi/descriptors.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/render_pass.h"
+#include "render_core/rhi/shader.h"
 
 namespace Mizu
 {
-
-// Forward declarations
-class Shader;
 
 struct RasterizationState
 {
@@ -96,7 +93,13 @@ struct DepthStencilState
     size_t hash() const
     {
         return hash_compute(
-            depth_test, depth_write, depth_compare_op, depth_bounds_test, min_depth_bounds, max_depth_bounds, stencil_test);
+            depth_test,
+            depth_write,
+            depth_compare_op,
+            depth_bounds_test,
+            min_depth_bounds,
+            max_depth_bounds,
+            stencil_test);
     }
 };
 
@@ -207,8 +210,8 @@ MIZU_META_ENUM_FLAGS(ColorBlendState::ColorComponentBits);
 
 struct GraphicsPipelineDescription
 {
-    std::shared_ptr<Shader> vertex_shader{};
-    std::shared_ptr<Shader> fragment_shader{};
+    ShaderHandle vertex_shader{};
+    ShaderHandle fragment_shader{};
 
     RasterizationState rasterization{};
     DepthStencilState depth_stencil{};
@@ -227,7 +230,7 @@ struct GraphicsPipelineDescription
 
 struct ComputePipelineDescription
 {
-    std::shared_ptr<Shader> compute_shader{};
+    ShaderHandle compute_shader{};
 
     PipelineLayoutHandle layout{};
 };
@@ -238,17 +241,17 @@ struct ComputePipelineDescription
 
 struct RayTracingHitGroupDescription
 {
-    std::shared_ptr<Shader> closest_hit_shader{};
-    std::shared_ptr<Shader> any_hit_shader{};
-    std::shared_ptr<Shader> intersection_shader{};
+    ShaderHandle closest_hit_shader{};
+    ShaderHandle any_hit_shader{};
+    ShaderHandle intersection_shader{};
 };
 
 struct RayTracingPipelineDescription
 {
     static constexpr size_t MAX_VARIABLE_NUM_SHADERS = 5;
 
-    std::shared_ptr<Shader> raygen_shader{};
-    inplace_vector<std::shared_ptr<Shader>, MAX_VARIABLE_NUM_SHADERS> miss_shaders{};
+    ShaderHandle raygen_shader{};
+    inplace_vector<ShaderHandle, MAX_VARIABLE_NUM_SHADERS> miss_shaders{};
     inplace_vector<RayTracingHitGroupDescription, MAX_VARIABLE_NUM_SHADERS> hit_groups{};
 
     PipelineLayoutHandle layout{};
@@ -274,5 +277,7 @@ class Pipeline
 
     virtual PipelineType get_pipeline_type() const = 0;
 };
+
+using PipelineHandle = Handle<Pipeline>;
 
 } // namespace Mizu

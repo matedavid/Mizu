@@ -13,8 +13,6 @@
 namespace Mizu::Vulkan
 {
 
-class VulkanFence;
-
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(VkSemaphore semaphore, uint64_t value);
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(const SyncPoint& point);
 
@@ -55,7 +53,7 @@ class VulkanQueue : public Queue
     uint32_t m_family;
     CommandBufferType m_type;
 
-    std::unique_ptr<VulkanFence> m_fence;
+    UniqueHandle<Fence> m_fence;
     uint64_t m_last_value = 0;
 
     std::vector<VkSemaphoreSubmitInfo> m_pending_waits;

@@ -24,7 +24,7 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, const 
     init_memory_requirements();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
-    const VulkanGpuHeap& native_heap = static_cast<const VulkanGpuHeap&>(*placement.heap);
+    const VulkanGpuHeap& native_heap = VulkanContext.device->get_resources().get(placement.heap);
     VK_CHECK(vkBindBufferMemory(VulkanContext.device->handle(), m_handle, native_heap.handle(), placement.offset));
 
     if (native_heap.is_host_visible())

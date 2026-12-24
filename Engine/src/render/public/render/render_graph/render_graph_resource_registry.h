@@ -18,22 +18,16 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
   public:
     RenderGraphResourceRegistry() = default;
 
-    std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        const std::shared_ptr<GpuHeap>& heap,
-        uint64_t offset);
-    std::shared_ptr<ImageResource> create_image(
-        const ImageDescription& desc,
-        const std::shared_ptr<GpuHeap>& heap,
-        uint64_t offset);
+    std::shared_ptr<BufferResource> create_buffer(const BufferDescription& desc, GpuHeapHandle heap, uint64_t offset);
+    std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, GpuHeapHandle heap, uint64_t offset);
 
     void purge();
+    void purge_heap(GpuHeapHandle heap);
     void reset();
 
   private:
     struct ResourceInfo
     {
-        std::shared_ptr<GpuHeap> heap;
         uint64_t frames_non_used = 0;
     };
 
@@ -49,12 +43,15 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
 
     struct BufferCacheKey
     {
+        // TODO: Not using BufferDescription because of name :/
+
         uint64_t size;
         uint32_t stride;
         BufferUsageBits usage;
         ResourceSharingMode sharing_mode;
         unsigned long queue_families;
-        const GpuHeap* heap;
+
+        GpuHeapHandle heap;
         uint64_t offset;
 
         bool operator==(const BufferCacheKey&) const = default;
@@ -63,6 +60,8 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
 
     struct ImageCacheKey
     {
+        // TODO: Not using ImageDescription because of name :/
+
         uint32_t width, height, depth;
         ImageType type;
         ImageFormat format;
@@ -72,7 +71,8 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
         unsigned long queue_families;
         uint32_t num_mips;
         uint32_t num_layers;
-        const GpuHeap* heap;
+
+        GpuHeapHandle heap;
         uint64_t offset;
 
         bool operator==(const ImageCacheKey&) const = default;

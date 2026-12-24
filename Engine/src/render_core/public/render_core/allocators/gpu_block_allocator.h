@@ -40,7 +40,7 @@ class MIZU_RENDER_CORE_API GpuBlockAllocator : public GpuAllocator
   private:
     struct Block
     {
-        std::shared_ptr<GpuHeap> heap;
+        UniqueHandle<GpuHeap> heap;
         // Free ranges, offset -> size
         std::map<uint64_t, uint64_t> free_ranges;
         uint64_t used = 0;

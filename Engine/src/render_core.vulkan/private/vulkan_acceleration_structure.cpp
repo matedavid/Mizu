@@ -126,8 +126,7 @@ VulkanAccelerationStructure::VulkanAccelerationStructure(AccelerationStructureDe
 
 VulkanAccelerationStructure::~VulkanAccelerationStructure()
 {
-    VulkanContext.device->retire(
-        [handle = m_handle]() { vkDestroyAccelerationStructureKHR(VulkanContext.device->handle(), handle, nullptr); });
+    vkDestroyAccelerationStructureKHR(VulkanContext.device->handle(), m_handle, nullptr);
 }
 
 VulkanAccelerationStructureResourceView VulkanAccelerationStructure::as_srv() const

@@ -8,12 +8,12 @@
 #include "base/utils/hash.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/rhi/acceleration_structure.h"
 
 namespace Mizu
 {
 
 // Forward declarations
-class AccelerationStructure;
 class BufferResource;
 class ImageResource;
 enum class ImageFormat;
@@ -142,16 +142,16 @@ struct ImageResourceView
 
 struct AccelerationStructureView
 {
-    AccelerationStructure* accel_struct = nullptr;
+    AccelerationStructureHandle accel_struct{};
 
     AccelerationStructureView() = default;
 
-    MIZU_RENDER_CORE_API static AccelerationStructureView create(std::shared_ptr<AccelerationStructure> accel_struct_);
+    MIZU_RENDER_CORE_API static AccelerationStructureView create(AccelerationStructureHandle accel_struct_);
 
   private:
-    AccelerationStructureView(AccelerationStructure* accel_struct_) : accel_struct(accel_struct_)
+    AccelerationStructureView(AccelerationStructureHandle accel_struct_) : accel_struct(accel_struct_)
     {
-        MIZU_ASSERT(accel_struct != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(accel_struct.is_valid(), "Trying to pass an invalid handle");
     }
 };
 

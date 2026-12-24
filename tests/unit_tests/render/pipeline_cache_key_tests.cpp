@@ -1,5 +1,8 @@
 #include <catch2/catch_all.hpp>
 
+#include "render_core/rhi/handle_pool.h"
+#include "render_core/rhi/retire_queue.h"
+
 #include "render/scene/draw_list_system_types.h"
 #include "render/systems/pipeline_cache.h"
 
@@ -94,4 +97,37 @@ TEST_CASE("DrawListKey compares the full raster state", "[Render]")
     DrawListKey c{};
     c.targets.depth_stencil_attachment = ImageFormat::D32_SFLOAT;
     REQUIRE(a != c);
+}
+
+class TestPipeline : public Pipeline
+{
+  public:
+    PipelineType get_pipeline_type() const override { return PipelineType::Compute; }
+};
+
+TEST_CASE("PipelineCache keeps the first pipeline and destroys the duplicate", "[Render]")
+{
+    RetireQueue retire_queue{};
+    HandlePool<TestPipeline, Pipeline> pool{retire_queue};
+
+    PipelineCache cache{};
+    const ComputePipelineKey key{.compute = ShaderAssetHandle{1}};
+    REQUIRE_FALSE(cache.find(key).is_valid());
+
+    const PipelineHandle first = pool.create();
+    const PipelineHandle duplicate = pool.create();
+
+    REQUIRE(cache.insert(key, first) == first);
+    REQUIRE(cache.insert(key, duplicate) == first);
+    REQUIRE(cache.find(key) == first);
+
+    REQUIRE(first.is_alive());
+    REQUIRE_FALSE(duplicate.is_alive());
+    REQUIRE(pool.get_live_count() == 1);
+
+    cache.reset();
+    REQUIRE_FALSE(first.is_alive());
+    REQUIRE(pool.get_live_count() == 0);
+
+    retire_queue.flush({});
 }

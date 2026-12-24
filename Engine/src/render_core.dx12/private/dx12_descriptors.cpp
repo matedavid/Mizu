@@ -168,7 +168,7 @@ static void add_acceleration_structure_handle(
     MIZU_ASSERT(std::holds_alternative<AccelerationStructureView>(write.value), "Invalid variant value");
     const AccelerationStructureView& view = std::get<AccelerationStructureView>(write.value);
 
-    const Dx12AccelerationStructure& native_as = static_cast<const Dx12AccelerationStructure&>(*view.accel_struct);
+    const Dx12AccelerationStructure& native_as = Dx12Context.device->get_resources().get(view.accel_struct);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE handle =
         resource_allocation.descriptor_heap->get_cpu_descriptor_handle(resource_allocation.offset + offset);
@@ -189,7 +189,7 @@ static void add_sampler_handle(
 {
     MIZU_ASSERT(std::holds_alternative<SamplerHandle>(write.value), "Invalid variant value");
     const SamplerHandle sampler = std::get<SamplerHandle>(write.value);
-    const Dx12SamplerState& native_sampler = Dx12Context.device->get_resources().samplers.get(sampler);
+    const Dx12SamplerState& native_sampler = Dx12Context.device->get_resources().get(sampler);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE src_handle = native_sampler.handle();
     const D3D12_CPU_DESCRIPTOR_HANDLE dest_handle =

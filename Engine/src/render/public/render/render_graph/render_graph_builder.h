@@ -127,10 +127,8 @@ struct RenderGraphResourceDescription
 
 struct RenderGraphExternalResourceDescription
 {
-    using ExternalResourceValueT = std::variant<
-        std::shared_ptr<BufferResource>,
-        std::shared_ptr<ImageResource>,
-        std::shared_ptr<AccelerationStructure>>;
+    using ExternalResourceValueT =
+        std::variant<std::shared_ptr<BufferResource>, std::shared_ptr<ImageResource>, AccelerationStructureHandle>;
 
     using ExternalResourceStateT = std::
         variant<RenderGraphExternalBufferState, RenderGraphExternalImageState, RenderGraphExternalAccelStructState>;
@@ -139,12 +137,12 @@ struct RenderGraphExternalResourceDescription
     ExternalResourceStateT state{};
 
 #define MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(_name, _data, _state_type)                    \
-    std::shared_ptr<_data> _name() const                                                                        \
+    _data _name() const                                                                                         \
     {                                                                                                           \
         MIZU_ASSERT(                                                                                            \
-            std::holds_alternative<std::shared_ptr<_data>>(value),                                              \
+            std::holds_alternative<_data>(value),                                                               \
             "Trying to get invalid external resource description from RenderGraphExternalResourceDescription"); \
-        return std::get<std::shared_ptr<_data>>(value);                                                         \
+        return std::get<_data>(value);                                                                          \
     }                                                                                                           \
     _state_type _name##_state() const                                                                           \
     {                                                                                                           \
@@ -154,11 +152,17 @@ struct RenderGraphExternalResourceDescription
         return std::get<_state_type>(state);                                                                    \
     }
 
-    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(buffer, BufferResource, RenderGraphExternalBufferState);
-    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(image, ImageResource, RenderGraphExternalImageState);
+    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(
+        buffer,
+        std::shared_ptr<BufferResource>,
+        RenderGraphExternalBufferState);
+    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(
+        image,
+        std::shared_ptr<ImageResource>,
+        RenderGraphExternalImageState);
     MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(
         acceleration_structure,
-        AccelerationStructure,
+        AccelerationStructureHandle,
         RenderGraphExternalAccelStructState);
 
 #undef MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER
@@ -277,7 +281,7 @@ struct ImageTransitionCmd
 
 struct AccelStructTransitionCmd
 {
-    const AccelerationStructure& resource;
+    AccelerationStructureHandle resource;
     AccelerationStructureResourceState initial;
     AccelerationStructureResourceState final;
 
@@ -286,7 +290,7 @@ struct AccelStructTransitionCmd
     ResourceTransitionMode transition_mode;
 
     AccelStructTransitionCmd(
-        const AccelerationStructure& resource_,
+        AccelerationStructureHandle resource_,
         AccelerationStructureResourceState initial_,
         AccelerationStructureResourceState final_)
         : resource(resource_)
@@ -299,7 +303,7 @@ struct AccelStructTransitionCmd
     }
 
     AccelStructTransitionCmd(
-        const AccelerationStructure& resource_,
+        AccelerationStructureHandle resource_,
         AccelerationStructureResourceState initial_,
         AccelerationStructureResourceState final_,
         std::optional<CommandBufferType> src_queue_type_,
@@ -367,7 +371,7 @@ class MIZU_RENDER_API RenderGraphPassResources
   public:
     std::shared_ptr<BufferResource> get_buffer(RenderGraphResource resource) const;
     std::shared_ptr<ImageResource> get_image(RenderGraphResource resource) const;
-    std::shared_ptr<AccelerationStructure> get_acceleration_structure(RenderGraphResource resource) const;
+    AccelerationStructureHandle get_acceleration_structure(RenderGraphResource resource) const;
 
     FramebufferAttachment get_framebuffer_attachment(
         RenderGraphResource resource,
@@ -386,7 +390,7 @@ class MIZU_RENDER_API RenderGraphPassResources
         RenderGraphResourceUsageBits usage);
     void add_resource(
         RenderGraphResource resource,
-        std::weak_ptr<AccelerationStructure> accel_struct,
+        AccelerationStructureHandle accel_struct,
         RenderGraphResourceUsageBits usage);
 
     struct BufferResourceUsage
@@ -403,7 +407,7 @@ class MIZU_RENDER_API RenderGraphPassResources
 
     struct AccelerationStructureResourceUsage
     {
-        std::weak_ptr<AccelerationStructure> resource;
+        AccelerationStructureHandle resource;
         RenderGraphResourceUsageBits usage;
     };
 
@@ -532,7 +536,7 @@ class MIZU_RENDER_API RenderGraphBuilder
         std::shared_ptr<ImageResource> image,
         RenderGraphExternalImageState state);
     RenderGraphResource register_external_acceleration_structure(
-        std::shared_ptr<AccelerationStructure> acceleration_structure,
+        AccelerationStructureHandle acceleration_structure,
         RenderGraphExternalAccelStructState state);
 
     const BufferDescription& get_buffer_desc(RenderGraphResource resource) const;
@@ -599,13 +603,13 @@ class MIZU_RENDER_API RenderGraphBuilder
 
     std::optional<AccelStructTransitionCmd> get_accel_struct_acquire_transition(
         CommandBufferBatch& batch,
-        const AccelerationStructure& accel_struct,
+        AccelerationStructureHandle accel_struct,
         const RenderGraphAccessRecord& access,
         std::span<const CommandBufferBatch> batches,
         std::span<const size_t> pass_to_batch);
     std::optional<AccelStructTransitionCmd> get_accel_struct_release_transition(
         CommandBufferBatch& batch,
-        const AccelerationStructure& accel_struct,
+        AccelerationStructureHandle accel_struct,
         const RenderGraphAccessRecord& access,
         std::span<const CommandBufferBatch> batches,
         std::span<const size_t> pass_to_batch);

@@ -39,7 +39,7 @@ struct GpuPageAllocatorDescription
 class MIZU_RENDER_CORE_API GpuPageAllocator
 {
   public:
-    GpuPageAllocator(const Device& device, GpuPageAllocatorDescription desc);
+    GpuPageAllocator(Device& device, GpuPageAllocatorDescription desc);
     ~GpuPageAllocator();
 
     GpuPageAllocator(const GpuPageAllocator&) = delete;
@@ -56,12 +56,12 @@ class MIZU_RENDER_CORE_API GpuPageAllocator
     uint32_t get_num_heaps() const;
 
   private:
-    const Device& m_device;
+    Device& m_device;
     GpuPageAllocatorDescription m_description;
 
     mutable std::mutex m_mutex;
 
-    std::vector<std::shared_ptr<GpuHeap>> m_heaps;
+    std::vector<UniqueHandle<GpuHeap>> m_heaps;
     std::vector<uint32_t> m_free_pages;
     uint32_t m_num_allocated_pages = 0;
 

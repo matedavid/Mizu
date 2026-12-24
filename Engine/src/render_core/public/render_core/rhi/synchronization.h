@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "render_core/rhi/handle.h"
+
 namespace Mizu
 {
 
@@ -15,17 +17,19 @@ class Fence
     virtual void signal(uint64_t value) = 0;
 };
 
+using FenceHandle = Handle<Fence>;
+
 struct SyncPoint
 {
-    Fence* fence = nullptr;
+    FenceHandle fence{};
     uint64_t value = 0;
 
-    bool is_valid() const { return fence != nullptr; }
-    bool is_complete() const { return fence == nullptr || fence->get_completed_value() >= value; }
+    bool is_valid() const { return fence.is_valid(); }
+    bool is_complete() const { return !fence.is_valid() || fence->get_completed_value() >= value; }
 
     void wait() const
     {
-        if (fence != nullptr)
+        if (fence.is_valid())
             fence->wait(value);
     }
 };

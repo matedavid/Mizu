@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/pipeline.h"
 
 #include "render/render_graph/render_graph_builder.h"
 #include "render/scene/draw_list_system.h"
@@ -21,7 +22,6 @@ namespace Mizu
 
 class CommandBuffer;
 class MeshStreamingPool;
-class Pipeline;
 class RenderScene;
 
 inline constexpr uint32_t INVALID_BUCKET_INDEX = std::numeric_limits<uint32_t>::max();
@@ -80,7 +80,7 @@ struct GpuBucketInfo
 struct DrawBucket
 {
     RasterShaders shaders{};
-    std::shared_ptr<Pipeline> pipeline{};
+    PipelineHandle pipeline{};
 
     // Cpu backend
     uint32_t element_first = 0;

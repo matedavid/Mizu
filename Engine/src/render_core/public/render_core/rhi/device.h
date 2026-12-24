@@ -11,6 +11,7 @@
 #include "base/debug/assert.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/rhi/acceleration_structure.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/descriptors.h"
@@ -21,25 +22,21 @@
 #include "render_core/rhi/queue.h"
 #include "render_core/rhi/retire_queue.h"
 #include "render_core/rhi/sampler_state.h"
+#include "render_core/rhi/shader.h"
+#include "render_core/rhi/swapchain.h"
+#include "render_core/rhi/synchronization.h"
 
 namespace Mizu
 {
 
 // Forward declarations
-class AccelerationStructure;
-class Fence;
 class GpuAllocator;
 class Pipeline;
-class Shader;
-class Swapchain;
-struct AccelerationStructureDescription;
 struct BufferDescription;
 struct ComputePipelineDescription;
 struct GraphicsPipelineDescription;
 struct ImageDescription;
 struct RayTracingPipelineDescription;
-struct ShaderDescription;
-struct SwapchainDescription;
 
 enum class GraphicsApi
 {
@@ -171,16 +168,15 @@ class MIZU_RENDER_CORE_API Device
         const ImageDescription& desc,
         HeapDomain domain = HeapDomain::DeviceLocal) const;
 
-    virtual std::shared_ptr<AccelerationStructure> create_acceleration_structure(
-        const AccelerationStructureDescription& desc) const = 0;
+    virtual AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) = 0;
 
     virtual std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const = 0;
-    virtual std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const = 0;
+    virtual ShaderHandle create_shader(const ShaderDescription& desc) = 0;
     virtual SamplerHandle create_sampler(const SamplerStateDescription& desc) = 0;
 
-    virtual std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const = 0;
-    virtual std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const = 0;
-    virtual std::shared_ptr<Pipeline> create_pipeline(const RayTracingPipelineDescription& desc) const = 0;
+    virtual PipelineHandle create_pipeline(const GraphicsPipelineDescription& desc) = 0;
+    virtual PipelineHandle create_pipeline(const ComputePipelineDescription& desc) = 0;
+    virtual PipelineHandle create_pipeline(const RayTracingPipelineDescription& desc) = 0;
 
     virtual DescriptorSetLayoutHandle create_descriptor_set_layout(
         const DescriptorSetLayoutDescription& desc) const = 0;
@@ -195,11 +191,18 @@ class MIZU_RENDER_CORE_API Device
         DescriptorSetAllocationType type,
         uint32_t variable_count = 0) const = 0;
 
-    virtual std::shared_ptr<Fence> create_fence(uint64_t initial_value = 0) const = 0;
+    virtual FenceHandle create_fence(uint64_t initial_value = 0) = 0;
 
-    virtual std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const = 0;
+    virtual SwapchainHandle create_swapchain(const SwapchainDescription& desc) = 0;
 
-    virtual std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const = 0;
+    virtual GpuHeapHandle create_gpu_heap(const GpuHeapDescription& desc) = 0;
+
+    template <typename T>
+    T& get(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to get an invalid handle");
+        return handle.m_pool->get(handle);
+    }
 
     template <typename T>
     const T& get(Handle<T> handle) const
@@ -237,7 +240,6 @@ class MIZU_RENDER_CORE_API Device
     std::unique_ptr<GpuAllocator> m_default_allocator{};
     RetireQueue m_retire_queue{};
 
-    void destroy_device_objects();
     RetireQueue::SyncPoints get_last_submitted_sync_points() const;
 };
 

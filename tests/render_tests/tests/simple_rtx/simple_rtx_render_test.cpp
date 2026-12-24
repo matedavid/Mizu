@@ -63,8 +63,8 @@ class SimpleRtxRenderTest : public RenderTest
     {
         m_cube_vb = nullptr;
         m_cube_ib = nullptr;
-        m_cube_blas = nullptr;
-        m_cube_tlas = nullptr;
+        m_cube_blas.reset();
+        m_cube_tlas.reset();
         m_as_scratch_buffer = nullptr;
         m_point_lights_buffer = nullptr;
         m_camera_info = nullptr;
@@ -125,7 +125,7 @@ class SimpleRtxRenderTest : public RenderTest
                 const auto scratch_buffer = resources.get_buffer(data.scratch_buffer);
 
                 command.update_tlas(
-                    *tlas, instances, data.instances_allocation.view, BufferResourceView::create(scratch_buffer));
+                    tlas, instances, data.instances_allocation.view, BufferResourceView::create(scratch_buffer));
             });
 
         const RenderGraphResource camera_info_ref = builder.register_external_buffer(
@@ -224,8 +224,8 @@ class SimpleRtxRenderTest : public RenderTest
   private:
     std::shared_ptr<BufferResource> m_cube_vb;
     std::shared_ptr<BufferResource> m_cube_ib;
-    std::shared_ptr<AccelerationStructure> m_cube_blas;
-    std::shared_ptr<AccelerationStructure> m_cube_tlas;
+    UniqueHandle<AccelerationStructure> m_cube_blas;
+    UniqueHandle<AccelerationStructure> m_cube_tlas;
     std::shared_ptr<BufferResource> m_as_scratch_buffer;
     std::shared_ptr<BufferResource> m_point_lights_buffer;
     std::shared_ptr<BufferResource> m_camera_info;
@@ -360,7 +360,7 @@ class SimpleRtxRenderTest : public RenderTest
         m_as_scratch_buffer = g_render_device->create_buffer(scratch_desc);
 
         CommandUtils::submit_single_time(CommandBufferType::Graphics, [=, this](CommandBuffer& command) {
-            command.build_blas(*m_cube_blas, *m_as_scratch_buffer);
+            command.build_blas(m_cube_blas, *m_as_scratch_buffer);
         });
 
         const uint64_t instances_buffer_size =
@@ -388,7 +388,7 @@ class SimpleRtxRenderTest : public RenderTest
             };
 
             command.build_tlas(
-                *m_cube_tlas, instances, instances_allocation.view, BufferResourceView::create(m_as_scratch_buffer));
+                m_cube_tlas, instances, instances_allocation.view, BufferResourceView::create(m_as_scratch_buffer));
         });
     }
 

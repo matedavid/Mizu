@@ -171,7 +171,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         }
         case ShaderResourceType::SamplerState: {
             const SamplerHandle sampler = std::get<SamplerHandle>(w.value);
-            const VulkanSamplerState& native_sampler = VulkanContext.device->get_resources().samplers.get(sampler);
+            const VulkanSamplerState& native_sampler = VulkanContext.device->get_resources().get(sampler);
 
             VkDescriptorImageInfo sampler_info{};
             sampler_info.sampler = native_sampler.handle();
@@ -182,8 +182,8 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::AccelerationStructure: {
             const AccelerationStructureView& view = std::get<AccelerationStructureView>(w.value);
 
-            VulkanAccelerationStructure& native_accel_struct =
-                static_cast<VulkanAccelerationStructure&>(*view.accel_struct);
+            const VulkanAccelerationStructure& native_accel_struct =
+                VulkanContext.device->get_resources().get(view.accel_struct);
             const VulkanAccelerationStructureResourceView native_view = native_accel_struct.as_srv();
             acceleration_structure_handles.push_back(native_view.handle);
 

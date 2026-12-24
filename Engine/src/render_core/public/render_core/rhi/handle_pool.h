@@ -28,7 +28,6 @@ class HandlePool : public IHandlePool<T>
     static constexpr uint32_t MAX_SLOTS = HandleT::MAX_INDEX + 1;
 
     HandlePool(RetireQueue& retire_queue) : m_retire_queue(retire_queue) {}
-
     ~HandlePool() override
     {
         for (uint32_t index = 0; index < m_num_slots; ++index)
@@ -69,7 +68,7 @@ class HandlePool : public IHandlePool<T>
             free_slot(handle.get_index());
     }
 
-    Stored& get(HandleT handle)
+    Stored& get(HandleT handle) override
     {
         validate_access(handle);
         return *get_object(get_slot(handle.get_index()));
@@ -122,7 +121,7 @@ class HandlePool : public IHandlePool<T>
     {
         alignas(Stored) std::byte memory[sizeof(Stored)];
 
-        std::atomic<uint32_t> generation = 1;
+        std::atomic<uint64_t> generation = 1;
         bool is_live = false;
         bool is_managed = false;
     };
@@ -184,9 +183,9 @@ class HandlePool : public IHandlePool<T>
             handle.get_generation());
 
         // Wraps to 0 on overflow, which no handle uses, so the slot is left disabled.
-        const uint32_t next_generation = (handle.get_generation() + 1) & HandleT::MAX_GENERATION;
+        const uint64_t next_generation = (handle.get_generation() + 1) & HandleT::MAX_GENERATION;
 
-        uint32_t expected_generation = handle.get_generation();
+        uint64_t expected_generation = handle.get_generation();
         if (!slot->generation.compare_exchange_strong(
                 expected_generation, next_generation, std::memory_order_acq_rel, std::memory_order_relaxed))
         {

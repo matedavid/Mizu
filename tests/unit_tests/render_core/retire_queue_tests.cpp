@@ -6,11 +6,12 @@
 #include <thread>
 #include <vector>
 
+#include "render_core/rhi/handle_pool.h"
 #include "render_core/rhi/retire_queue.h"
 
 using namespace Mizu;
 
-class TestFence : public Fence
+class BackendTestFence : public Fence
 {
   public:
     uint64_t get_completed_value() const override { return m_value; }
@@ -21,9 +22,21 @@ class TestFence : public Fence
     uint64_t m_value = 0;
 };
 
-static RetireQueue::SyncPoints at(TestFence& fence, uint64_t value)
+class TestFence
 {
-    return RetireQueue::SyncPoints{SyncPoint{&fence, value}};
+  public:
+    void signal(uint64_t value) { m_handle->signal(value); }
+    FenceHandle get() const { return m_handle; }
+
+  private:
+    RetireQueue m_pool_queue{};
+    HandlePool<BackendTestFence, Fence> m_pool{m_pool_queue};
+    FenceHandle m_handle = m_pool.create();
+};
+
+static RetireQueue::SyncPoints at(const TestFence& fence, uint64_t value)
+{
+    return RetireQueue::SyncPoints{SyncPoint{fence.get(), value}};
 }
 
 static void close_and_collect(RetireQueue& queue, const RetireQueue::SyncPoints& sync_points)
@@ -72,7 +85,8 @@ TEST_CASE("RetireQueue waits for all the sync points of a batch", "[RenderCore]"
     std::array<TestFence, 2> fences{};
     std::vector<uint32_t> output{};
 
-    const RetireQueue::SyncPoints sync_points{SyncPoint{&fences[0], 1}, SyncPoint{&fences[1], 1}, SyncPoint{}};
+    const RetireQueue::SyncPoints sync_points{
+        SyncPoint{fences[0].get(), 1}, SyncPoint{fences[1].get(), 1}, SyncPoint{}};
 
     queue.push(append(output, 1));
 

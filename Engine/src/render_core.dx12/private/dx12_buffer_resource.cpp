@@ -21,7 +21,7 @@ Dx12BufferResource::Dx12BufferResource(const BufferDescription& desc, const Memo
     init_memory_requirements();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
-    const Dx12GpuHeap& native_heap = static_cast<const Dx12GpuHeap&>(*placement.heap);
+    const Dx12GpuHeap& native_heap = Dx12Context.device->get_resources().get(placement.heap);
     DX12_CHECK(Dx12Context.device->handle()->CreatePlacedResource2(
         native_heap.handle(),
         placement.offset,

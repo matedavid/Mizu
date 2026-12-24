@@ -14,35 +14,20 @@
 
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
+#include "render_core/rhi/acceleration_structure.h"
+#include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/resource_view.h"
 
 namespace Mizu
 {
 
 // Forward declarations
-class AccelerationStructure;
 class BufferResource;
 class DescriptorSet;
 class ImageResource;
-class Pipeline;
-enum class AccelerationStructureResourceState;
 enum class BufferResourceState;
 enum class ImageResourceState;
-struct AccelerationStructureInstanceData;
 struct RenderPassInfo;
-
-enum class CommandBufferType
-{
-    Graphics,
-    Compute,
-    Transfer,
-};
-
-enum class IndexBufferFormat : uint8_t
-{
-    UInt16,
-    UInt32,
-};
 
 struct Viewport
 {
@@ -137,13 +122,13 @@ struct ImageTransitionInfo : public ResourceTransitionInfo
 
 struct AccelerationStructureTransitionInfo : public ResourceTransitionInfo
 {
-    const AccelerationStructure& accel_struct;
+    AccelerationStructureHandle accel_struct;
 
     AccelerationStructureResourceState old_state;
     AccelerationStructureResourceState new_state;
 
     AccelerationStructureTransitionInfo(
-        const AccelerationStructure& accel_struct_,
+        AccelerationStructureHandle accel_struct_,
         AccelerationStructureResourceState old_state_,
         AccelerationStructureResourceState new_state_,
         std::optional<CommandBufferType> src_queue_family_,
@@ -249,7 +234,7 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void set_viewport(const Viewport& viewport) = 0;
     virtual void set_scissor(const Scissor& scissor) = 0;
 
-    virtual void bind_pipeline(std::shared_ptr<Pipeline> pipeline) = 0;
+    virtual void bind_pipeline(PipelineHandle pipeline) = 0;
 
     virtual void bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset = 0) = 0;
     virtual void bind_index_buffer(
@@ -345,14 +330,14 @@ class MIZU_RENDER_CORE_API CommandBuffer
     void copy_buffer_to_image(const BufferResource& buffer, const ImageResource& image) const;
     void copy_image_to_buffer(const ImageResource& image, const BufferResource& buffer) const;
 
-    virtual void build_blas(const AccelerationStructure& blas, const BufferResource& scratch_buffer) const = 0;
+    virtual void build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const = 0;
     virtual void build_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const = 0;
     virtual void update_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const = 0;

@@ -5,6 +5,7 @@
 
 #include "base/debug/assert.h"
 #include "base/debug/logging.h"
+#include "render_core/allocators/gpu_allocator.h"
 
 #include "dx12_acceleration_structure.h"
 #include "dx12_buffer_resource.h"
@@ -278,10 +279,9 @@ Dx12Device::~Dx12Device()
 
     wait_idle();
 
-    m_retire_queue.flush(get_last_submitted_sync_points());
-    m_resources.reset();
+    m_retire_queue.flush({});
 
-    destroy_device_objects();
+    m_default_allocator.reset();
 
     Dx12Context.pipeline_layout_cache.reset();
     Dx12Context.descriptor_set_layout_cache.reset();
@@ -295,6 +295,12 @@ Dx12Device::~Dx12Device()
     m_compute_queue = nullptr;
     m_transfer_queue = nullptr;
     m_queues.clear();
+
+    // Needed because the objects destroyed after the first flush add more functions to the RetireQueue
+    // e.g. the default allocator retires its heaps and the queues retire their fences
+    m_retire_queue.flush({});
+
+    m_resources.reset();
 
     const auto release_command_info_type = [](ThreadCommandInfo::Type& type) {
         while (!type.available_command_buffers.empty())
@@ -698,10 +704,9 @@ std::shared_ptr<ImageResource> Dx12Device::create_sparse_image(const ImageDescri
     return std::make_shared<Dx12ImageResource>(desc, Dx12ImageResource::Sparse);
 }
 
-std::shared_ptr<AccelerationStructure> Dx12Device::create_acceleration_structure(
-    const AccelerationStructureDescription& desc) const
+AccelerationStructureHandle Dx12Device::create_acceleration_structure(const AccelerationStructureDescription& desc)
 {
-    return std::make_shared<Dx12AccelerationStructure>(desc);
+    return m_resources->acceleration_structures.create(desc);
 }
 
 std::shared_ptr<CommandBuffer> Dx12Device::create_command_buffer(CommandBufferType type) const
@@ -709,9 +714,9 @@ std::shared_ptr<CommandBuffer> Dx12Device::create_command_buffer(CommandBufferTy
     return std::make_shared<Dx12CommandBuffer>(type);
 }
 
-std::shared_ptr<Shader> Dx12Device::create_shader(const ShaderDescription& desc) const
+ShaderHandle Dx12Device::create_shader(const ShaderDescription& desc)
 {
-    return std::make_shared<Dx12Shader>(desc);
+    return m_resources->shaders.create(desc);
 }
 
 SamplerHandle Dx12Device::create_sampler(const SamplerStateDescription& desc)
@@ -719,19 +724,19 @@ SamplerHandle Dx12Device::create_sampler(const SamplerStateDescription& desc)
     return m_resources->samplers.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const GraphicsPipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const GraphicsPipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const ComputePipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const ComputePipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const RayTracingPipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const RayTracingPipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
 DescriptorSetLayoutHandle Dx12Device::create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const
@@ -760,19 +765,19 @@ std::shared_ptr<DescriptorSet> Dx12Device::allocate_descriptor_set(
     }
 }
 
-std::shared_ptr<Fence> Dx12Device::create_fence(uint64_t initial_value) const
+FenceHandle Dx12Device::create_fence(uint64_t initial_value)
 {
-    return std::make_shared<Dx12Fence>(initial_value);
+    return m_resources->fences.create(initial_value);
 }
 
-std::shared_ptr<Swapchain> Dx12Device::create_swapchain(const SwapchainDescription& desc) const
+SwapchainHandle Dx12Device::create_swapchain(const SwapchainDescription& desc)
 {
-    return std::make_shared<Dx12Swapchain>(desc);
+    return m_resources->swapchains.create(desc);
 }
 
-std::shared_ptr<GpuHeap> Dx12Device::create_gpu_heap(const GpuHeapDescription& desc) const
+GpuHeapHandle Dx12Device::create_gpu_heap(const GpuHeapDescription& desc)
 {
-    return std::make_shared<Dx12GpuHeap>(desc);
+    return m_resources->gpu_heaps.create(desc);
 }
 
 //

@@ -175,20 +175,20 @@ VulkanPipeline::VulkanPipeline(const GraphicsPipelineDescription& desc) : m_pipe
 {
     // Shaders
     MIZU_ASSERT(
-        desc.vertex_shader != nullptr && desc.vertex_shader->get_type() == ShaderType::Vertex,
+        desc.vertex_shader.is_valid() && desc.vertex_shader->get_type() == ShaderType::Vertex,
         "No vertex shader provided in GraphicsPipeline");
     MIZU_ASSERT(
-        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        !desc.fragment_shader.is_valid() || desc.fragment_shader->get_type() == ShaderType::Fragment,
         "Fragment shader provided in GraphicsPipeline is not of type Fragment");
 
     inplace_vector<VkPipelineShaderStageCreateInfo, 2> shader_stages{};
 
-    const VulkanShader& native_vertex_shader = static_cast<const VulkanShader&>(*desc.vertex_shader);
+    const VulkanShader& native_vertex_shader = VulkanContext.device->get_resources().get(desc.vertex_shader);
     shader_stages.push_back(native_vertex_shader.get_stage_create_info());
 
-    if (desc.fragment_shader != nullptr)
+    if (desc.fragment_shader.is_valid())
     {
-        const VulkanShader& native_fragment_shader = static_cast<const VulkanShader&>(*desc.fragment_shader);
+        const VulkanShader& native_fragment_shader = VulkanContext.device->get_resources().get(desc.fragment_shader);
         shader_stages.push_back(native_fragment_shader.get_stage_create_info());
     }
 
@@ -417,10 +417,10 @@ VulkanPipeline::VulkanPipeline(const GraphicsPipelineDescription& desc) : m_pipe
 VulkanPipeline::VulkanPipeline(const ComputePipelineDescription& desc) : m_pipeline_type(PipelineType::Compute)
 {
     MIZU_ASSERT(
-        desc.compute_shader != nullptr && desc.compute_shader->get_type() == ShaderType::Compute,
+        desc.compute_shader.is_valid() && desc.compute_shader->get_type() == ShaderType::Compute,
         "No compute shader provided in ComputePipeline");
 
-    const VulkanShader& native_compute_shader = static_cast<const VulkanShader&>(*desc.compute_shader);
+    const VulkanShader& native_compute_shader = VulkanContext.device->get_resources().get(desc.compute_shader);
 
     m_pipeline_layout = VulkanContext.pipeline_layout_cache->get(desc.layout);
     get_push_constant_info_if_exists(desc.layout);
@@ -444,25 +444,25 @@ VulkanPipeline::VulkanPipeline(const RayTracingPipelineDescription& desc) : m_pi
         VulkanContext.device->get_properties().ray_tracing.supported,
         "Can't create RayTracingPipeline because ray tracing hardware is not supported");
 
-    MIZU_ASSERT(desc.raygen_shader != nullptr, "Raygen shader is required in RayTracingPipeline");
+    MIZU_ASSERT(desc.raygen_shader.is_valid(), "Raygen shader is required in RayTracingPipeline");
 
-    const VulkanShader& native_raygen_shader = static_cast<const VulkanShader&>(*desc.raygen_shader);
+    const VulkanShader& native_raygen_shader = VulkanContext.device->get_resources().get(desc.raygen_shader);
 
     constexpr size_t MAX_VARIABLE_NUM_SHADERS = RayTracingPipelineDescription::MAX_VARIABLE_NUM_SHADERS;
 
-    inplace_vector<std::shared_ptr<VulkanShader>, MAX_VARIABLE_NUM_SHADERS> miss_shaders;
+    inplace_vector<const VulkanShader*, MAX_VARIABLE_NUM_SHADERS> miss_shaders;
 
     for (const auto& shader : desc.miss_shaders)
     {
-        MIZU_ASSERT(shader != nullptr, "Null miss shader in RayTracingPipeline");
-        miss_shaders.push_back(std::static_pointer_cast<VulkanShader>(shader));
+        MIZU_ASSERT(shader.is_valid(), "Invalid miss shader in RayTracingPipeline");
+        miss_shaders.push_back(&VulkanContext.device->get_resources().get(shader));
     }
 
     struct VulkanHitGroup
     {
-        std::shared_ptr<VulkanShader> closest_hit;
-        std::shared_ptr<VulkanShader> any_hit;
-        std::shared_ptr<VulkanShader> intersection;
+        const VulkanShader* closest_hit = nullptr;
+        const VulkanShader* any_hit = nullptr;
+        const VulkanShader* intersection = nullptr;
     };
 
     inplace_vector<VulkanHitGroup, MAX_VARIABLE_NUM_SHADERS> hit_groups;
@@ -470,24 +470,24 @@ VulkanPipeline::VulkanPipeline(const RayTracingPipelineDescription& desc) : m_pi
     for (const auto& src : desc.hit_groups)
     {
         MIZU_ASSERT(
-            src.closest_hit_shader != nullptr || src.any_hit_shader != nullptr || src.intersection_shader != nullptr,
+            src.closest_hit_shader.is_valid() || src.any_hit_shader.is_valid() || src.intersection_shader.is_valid(),
             "RayTracing hit group must contain at least one shader");
 
         VulkanHitGroup& dst = hit_groups.emplace_back();
 
-        if (src.closest_hit_shader)
+        if (src.closest_hit_shader.is_valid())
         {
-            dst.closest_hit = std::static_pointer_cast<VulkanShader>(src.closest_hit_shader);
+            dst.closest_hit = &VulkanContext.device->get_resources().get(src.closest_hit_shader);
         }
 
-        if (src.any_hit_shader)
+        if (src.any_hit_shader.is_valid())
         {
-            dst.any_hit = std::static_pointer_cast<VulkanShader>(src.any_hit_shader);
+            dst.any_hit = &VulkanContext.device->get_resources().get(src.any_hit_shader);
         }
 
-        if (src.intersection_shader)
+        if (src.intersection_shader.is_valid())
         {
-            dst.intersection = std::static_pointer_cast<VulkanShader>(src.intersection_shader);
+            dst.intersection = &VulkanContext.device->get_resources().get(src.intersection_shader);
         }
     }
 
@@ -737,8 +737,7 @@ VulkanPipeline::VulkanPipeline(const RayTracingPipelineDescription& desc) : m_pi
 
 VulkanPipeline::~VulkanPipeline()
 {
-    VulkanContext.device->retire(
-        [handle = m_pipeline]() { vkDestroyPipeline(VulkanContext.device->handle(), handle, nullptr); });
+    vkDestroyPipeline(VulkanContext.device->handle(), m_pipeline, nullptr);
 }
 
 VkPipelineBindPoint VulkanPipeline::get_vulkan_pipeline_bind_point(PipelineType type)

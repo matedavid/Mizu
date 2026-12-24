@@ -97,11 +97,9 @@ ImageResourceView ImageResourceView::create(ImageResource* image_, const ImageRe
 // AccelerationStructureView
 //
 
-AccelerationStructureView AccelerationStructureView::create(std::shared_ptr<AccelerationStructure> accel_struct_)
+AccelerationStructureView AccelerationStructureView::create(AccelerationStructureHandle accel_struct_)
 {
-    MIZU_ASSERT(accel_struct_ != nullptr, "Trying to pass nullptr");
-
-    return AccelerationStructureView(accel_struct_.get());
+    return AccelerationStructureView(accel_struct_);
 }
 
 } // namespace Mizu

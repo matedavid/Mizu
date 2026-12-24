@@ -174,21 +174,21 @@ Dx12Pipeline::Dx12Pipeline(const GraphicsPipelineDescription& desc) : m_pipeline
 {
     // Shaders
     MIZU_ASSERT(
-        desc.vertex_shader != nullptr && desc.vertex_shader->get_type() == ShaderType::Vertex,
+        desc.vertex_shader.is_valid() && desc.vertex_shader->get_type() == ShaderType::Vertex,
         "No vertex shader provided in GraphicsPipeline");
     MIZU_ASSERT(
-        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        !desc.fragment_shader.is_valid() || desc.fragment_shader->get_type() == ShaderType::Fragment,
         "Fragment shader provided in GraphicsPipeline is not of type Fragment");
 
     D3D12_SHADER_BYTECODE vertex_bytecode{};
     D3D12_SHADER_BYTECODE fragment_bytecode{};
 
-    const Dx12Shader& native_vertex_shader = static_cast<const Dx12Shader&>(*desc.vertex_shader);
+    const Dx12Shader& native_vertex_shader = Dx12Context.device->get_resources().get(desc.vertex_shader);
     vertex_bytecode = native_vertex_shader.get_shader_bytecode();
 
-    if (desc.fragment_shader != nullptr)
+    if (desc.fragment_shader.is_valid())
     {
-        const Dx12Shader& native_fragment_shader = static_cast<const Dx12Shader&>(*desc.fragment_shader);
+        const Dx12Shader& native_fragment_shader = Dx12Context.device->get_resources().get(desc.fragment_shader);
         fragment_bytecode = native_fragment_shader.get_shader_bytecode();
     }
 
@@ -383,10 +383,10 @@ Dx12Pipeline::Dx12Pipeline(const ComputePipelineDescription& desc) : m_pipeline_
     // Shader
 
     MIZU_ASSERT(
-        desc.compute_shader != nullptr && desc.compute_shader->get_type() == ShaderType::Compute,
+        desc.compute_shader.is_valid() && desc.compute_shader->get_type() == ShaderType::Compute,
         "No compute shader provided in ComputePipeline");
 
-    const Dx12Shader& native_compute_shader = static_cast<const Dx12Shader&>(*desc.compute_shader);
+    const Dx12Shader& native_compute_shader = Dx12Context.device->get_resources().get(desc.compute_shader);
 
     // Root signature
     m_root_signature = Dx12Context.pipeline_layout_cache->get(desc.layout);
@@ -414,7 +414,7 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
         Dx12Context.device->get_properties().ray_tracing.supported,
         "Can't create RayTracingPipeline because ray tracing hardware is not supported");
 
-    MIZU_ASSERT(desc.raygen_shader != nullptr, "Raygen shader is required in RayTracingPipeline");
+    MIZU_ASSERT(desc.raygen_shader.is_valid(), "Raygen shader is required in RayTracingPipeline");
 
     // Root signature
     m_root_signature = Dx12Context.pipeline_layout_cache->get(desc.layout);
@@ -424,18 +424,18 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
     // Shaders
     //
 
-    const Dx12Shader& raygen_shader = static_cast<const Dx12Shader&>(*desc.raygen_shader);
+    const Dx12Shader& raygen_shader = Dx12Context.device->get_resources().get(desc.raygen_shader);
 
     for ([[maybe_unused]] const auto& shader : desc.miss_shaders)
     {
-        MIZU_ASSERT(shader != nullptr, "Null miss shader in RayTracingPipeline");
+        MIZU_ASSERT(shader.is_valid(), "Invalid miss shader in RayTracingPipeline");
     }
 
     for ([[maybe_unused]] const auto& hit_group : desc.hit_groups)
     {
         MIZU_ASSERT(
-            hit_group.closest_hit_shader != nullptr || hit_group.any_hit_shader != nullptr
-                || hit_group.intersection_shader != nullptr,
+            hit_group.closest_hit_shader.is_valid() || hit_group.any_hit_shader.is_valid()
+                || hit_group.intersection_shader.is_valid(),
             "RayTracing hit group must contain at least one shader");
     }
 
@@ -502,7 +502,7 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
 
     for (uint32_t i = 0; i < miss_count; ++i)
     {
-        const Dx12Shader& shader = static_cast<const Dx12Shader&>(*desc.miss_shaders[i]);
+        const Dx12Shader& shader = Dx12Context.device->get_resources().get(desc.miss_shaders[i]);
         add_shader(shader, L"Miss_" + std::to_wstring(i));
     }
 
@@ -514,27 +514,27 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
 
         hit_group_names[i] = L"HitGroup_" + std::to_wstring(i);
 
-        if (src.closest_hit_shader)
+        if (src.closest_hit_shader.is_valid())
         {
-            const Dx12Shader& shader = static_cast<const Dx12Shader&>(*src.closest_hit_shader);
+            const Dx12Shader& shader = Dx12Context.device->get_resources().get(src.closest_hit_shader);
 
             closest_hit_names[i] = L"ClosestHit_" + std::to_wstring(i);
 
             add_shader(shader, closest_hit_names[i]);
         }
 
-        if (src.any_hit_shader)
+        if (src.any_hit_shader.is_valid())
         {
-            const Dx12Shader& shader = static_cast<const Dx12Shader&>(*src.any_hit_shader);
+            const Dx12Shader& shader = Dx12Context.device->get_resources().get(src.any_hit_shader);
 
             any_hit_names[i] = L"AnyHit_" + std::to_wstring(i);
 
             add_shader(shader, any_hit_names[i]);
         }
 
-        if (src.intersection_shader)
+        if (src.intersection_shader.is_valid())
         {
-            const Dx12Shader& shader = static_cast<const Dx12Shader&>(*src.intersection_shader);
+            const Dx12Shader& shader = Dx12Context.device->get_resources().get(src.intersection_shader);
 
             intersection_names[i] = L"Intersection_" + std::to_wstring(i);
 
@@ -553,19 +553,20 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
         D3D12_HIT_GROUP_DESC& dst = native_hit_groups[i];
         dst = {};
         dst.HitGroupExport = hit_group_names[i].c_str();
-        dst.Type = src.intersection_shader ? D3D12_HIT_GROUP_TYPE_PROCEDURAL_PRIMITIVE : D3D12_HIT_GROUP_TYPE_TRIANGLES;
+        dst.Type = src.intersection_shader.is_valid() ? D3D12_HIT_GROUP_TYPE_PROCEDURAL_PRIMITIVE
+                                                      : D3D12_HIT_GROUP_TYPE_TRIANGLES;
 
-        if (src.closest_hit_shader)
+        if (src.closest_hit_shader.is_valid())
         {
             dst.ClosestHitShaderImport = closest_hit_names[i].c_str();
         }
 
-        if (src.any_hit_shader)
+        if (src.any_hit_shader.is_valid())
         {
             dst.AnyHitShaderImport = any_hit_names[i].c_str();
         }
 
-        if (src.intersection_shader)
+        if (src.intersection_shader.is_valid())
         {
             dst.IntersectionShaderImport = intersection_names[i].c_str();
         }
@@ -769,10 +770,10 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
 Dx12Pipeline::~Dx12Pipeline()
 {
     if (m_pipeline_state != nullptr)
-        Dx12Context.device->retire([pipeline_state = m_pipeline_state]() { pipeline_state->Release(); });
+        m_pipeline_state->Release();
 
     if (m_ray_tracing_state_object != nullptr)
-        Dx12Context.device->retire([state_object = m_ray_tracing_state_object]() { state_object->Release(); });
+        m_ray_tracing_state_object->Release();
 }
 
 } // namespace Mizu::Dx12

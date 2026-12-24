@@ -11,9 +11,7 @@
 
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
-#include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/memory.h"
-#include "render_core/rhi/resource_view.h"
 
 namespace Mizu
 {

@@ -1,32 +1,67 @@
 #pragma once
 
-#include "base/debug/logging.h"
+#include "base/debug/assert.h"
 #include "render_core/rhi/handle_pool.h"
 
+#include "vulkan_acceleration_structure.h"
+#include "vulkan_gpu_heap.h"
+#include "vulkan_pipeline.h"
 #include "vulkan_sampler_state.h"
+#include "vulkan_shader.h"
+#include "vulkan_swapchain.h"
+#include "vulkan_synchronization.h"
 
 namespace Mizu::Vulkan
 {
 
 struct VulkanResources
 {
+    // NOTE: Order matters, destruction (reverse order) must destroy last the resources that are used by other pools
+    // e.g. AccelerationStructure uses Buffer, Swapchain uses Fence
+    HandlePool<VulkanFence, Fence> fences;
+    HandlePool<VulkanGpuHeap, GpuHeap> gpu_heaps;
     HandlePool<VulkanSamplerState, SamplerState> samplers;
+    HandlePool<VulkanShader, Shader> shaders;
+    HandlePool<VulkanAccelerationStructure, AccelerationStructure> acceleration_structures;
+    HandlePool<VulkanPipeline, Pipeline> pipelines;
+    HandlePool<VulkanSwapchain, Swapchain> swapchains;
 
-    VulkanResources(RetireQueue& retire_queue) : samplers(retire_queue) {}
+    VulkanResources(RetireQueue& retire_queue)
+        : fences(retire_queue)
+        , gpu_heaps(retire_queue)
+        , samplers(retire_queue)
+        , shaders(retire_queue)
+        , acceleration_structures(retire_queue)
+        , pipelines(retire_queue)
+        , swapchains(retire_queue)
+    {
+    }
 
     ~VulkanResources()
     {
-#define REPORT_LIVE_HANDLES(name)                                                                       \
-    do                                                                                                  \
-    {                                                                                                   \
-        const uint32_t live_count = name.get_live_count();                                              \
-        if (live_count != 0)                                                                            \
-            MIZU_LOG_ERROR("{} " #name " were not destroyed before destroying the device", live_count); \
-    } while (false)
+        check_leaks(swapchains, "swapchains");
+        check_leaks(pipelines, "pipelines");
+        check_leaks(acceleration_structures, "acceleration_structures");
+        check_leaks(shaders, "shaders");
+        check_leaks(samplers, "samplers");
+        check_leaks(gpu_heaps, "gpu_heaps");
+        check_leaks(fences, "fences");
+    }
 
-        REPORT_LIVE_HANDLES(samplers);
+    VulkanFence& get(FenceHandle handle) { return fences.get(handle); }
+    VulkanGpuHeap& get(GpuHeapHandle handle) { return gpu_heaps.get(handle); }
+    VulkanSamplerState& get(SamplerHandle handle) { return samplers.get(handle); }
+    VulkanShader& get(ShaderHandle handle) { return shaders.get(handle); }
+    VulkanAccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }
+    VulkanPipeline& get(PipelineHandle handle) { return pipelines.get(handle); }
+    VulkanSwapchain& get(SwapchainHandle handle) { return swapchains.get(handle); }
 
-#undef REPORT_LIVE_HANDLES
+  private:
+    template <typename PoolT>
+    static void check_leaks(const PoolT& pool, std::string_view name)
+    {
+        const uint32_t live_count = pool.get_live_count();
+        MIZU_ASSERT(live_count == 0, "{} {} were not destroyed before destroying the device", live_count, name);
     }
 };
 

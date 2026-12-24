@@ -51,12 +51,16 @@ using UniqueResourceHandle = UniqueHandle<Resource>;
 
 using namespace HandleTests;
 
+static_assert(sizeof(ResourceHandle) == 16);
 static_assert(sizeof(UniqueResourceHandle) == sizeof(ResourceHandle));
 static_assert(std::is_trivially_copyable_v<ResourceHandle>);
 static_assert(!std::is_copy_constructible_v<UniqueResourceHandle>);
 static_assert(!std::is_copy_assignable_v<UniqueResourceHandle>);
 static_assert(std::is_convertible_v<UniqueResourceHandle, ResourceHandle>);
 static_assert(!std::is_convertible_v<ResourceHandle, Handle<BackendResource>>);
+static_assert(std::is_same_v<decltype(std::declval<ResourcePool&>().get(ResourceHandle{})), BackendResource&>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const ResourcePool&>().get(ResourceHandle{})), const BackendResource&>);
 
 TEST_CASE("Handle packs index and generation", "[RenderCore]")
 {
@@ -181,22 +185,25 @@ TEST_CASE("HandlePool reuses slots in the order they were freed", "[RenderCore]"
     REQUIRE(pool.create(4u).get_index() == 4);
 }
 
-TEST_CASE("HandlePool disables slots when their generation overflows", "[RenderCore]")
+TEST_CASE("HandlePool keeps reusing a slot with new generations", "[RenderCore]")
 {
     RetireQueue retire_queue{};
     ResourcePool pool{retire_queue};
 
-    ResourceHandle handle{};
-    for (uint32_t generation = 1; generation <= ResourceHandle::MAX_GENERATION; ++generation)
+    constexpr uint32_t NUM_REUSES = 10'000;
+
+    const ResourceHandle first = pool.create(0u);
+    pool.destroy_immediate(first);
+
+    for (uint32_t generation = 2; generation <= NUM_REUSES; ++generation)
     {
-        handle = pool.create(generation);
+        const ResourceHandle handle = pool.create(generation);
         REQUIRE(handle == ResourceHandle::create(pool, 0, generation));
+        REQUIRE_FALSE(pool.is_alive(first));
         pool.destroy_immediate(handle);
     }
 
-    REQUIRE_FALSE(pool.is_alive(handle));
     REQUIRE_FALSE(pool.is_alive(ResourceHandle{}));
-    REQUIRE(pool.create(0u) == ResourceHandle::create(pool, 1, 1));
 }
 
 TEST_CASE("HandlePool objects keep their address when the pool grows", "[RenderCore]")

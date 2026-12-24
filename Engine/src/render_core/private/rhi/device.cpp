@@ -69,10 +69,9 @@ Device::~Device()
 {
     MIZU_ASSERT(
         m_default_allocator == nullptr,
-        "The backend device must call destroy_device_objects() before destroying the native device");
+        "The backend device must destroy the default allocator before destroying the native device");
     MIZU_ASSERT(
-        m_retire_queue.empty(),
-        "The backend device must call destroy_device_objects() before destroying the native device");
+        m_retire_queue.empty(), "The backend device must flush the RetireQueue before destroying the native device");
 }
 
 void Device::collect_garbage()
@@ -108,17 +107,6 @@ GpuAllocator& Device::get_default_allocator() const
 {
     MIZU_ASSERT(m_default_allocator != nullptr, "Default allocator is not available");
     return *m_default_allocator;
-}
-
-void Device::destroy_device_objects()
-{
-    // Flushed twice because the default allocator sits between two kinds of retired functions:
-    // - The pending allocation releases call into the allocator, so they must run before it's destroyed
-    // - Destroying the allocator destroys its heaps, which retire their memory, so they must be flushed again
-
-    m_retire_queue.flush(get_last_submitted_sync_points());
-    m_default_allocator.reset();
-    m_retire_queue.flush(get_last_submitted_sync_points());
 }
 
 RetireQueue::SyncPoints Device::get_last_submitted_sync_points() const

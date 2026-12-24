@@ -11,14 +11,18 @@
 #include "base/utils/enum_utils.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/definitions/resource.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
-#include "render_core/rhi/resource_view.h"
 
 namespace Mizu
 {
 
 // Forward declarations
+class AccelerationStructure;
 class BufferResource;
+
+using AccelerationStructureHandle = Handle<AccelerationStructure>;
 
 enum class AccelerationStructureResourceState
 {
@@ -36,7 +40,7 @@ struct AccelerationStructureBuildSizes
 
 struct AccelerationStructureInstanceData
 {
-    std::shared_ptr<AccelerationStructure> blas;
+    AccelerationStructureHandle blas{};
     glm::mat4 transform;
 };
 

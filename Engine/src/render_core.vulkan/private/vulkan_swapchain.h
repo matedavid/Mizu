@@ -11,7 +11,6 @@ namespace Mizu::Vulkan
 {
 
 // Forward declarations
-class VulkanFence;
 class VulkanImageResource;
 
 class VulkanSwapchain : public Swapchain
@@ -58,7 +57,7 @@ class VulkanSwapchain : public Swapchain
 
     std::vector<VkSemaphore> m_present_semaphores;
 
-    std::unique_ptr<VulkanFence> m_image_ready_fence;
+    UniqueHandle<Fence> m_image_ready_fence;
     uint64_t m_image_ready_value = 0;
 
     void retrieve_surface();

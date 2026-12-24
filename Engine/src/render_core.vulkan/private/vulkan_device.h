@@ -74,16 +74,15 @@ class VulkanDevice : public Device
     std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const override;
     std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const override;
 
-    std::shared_ptr<AccelerationStructure> create_acceleration_structure(
-        const AccelerationStructureDescription& desc) const override;
+    AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) override;
 
     std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
-    std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const override;
+    ShaderHandle create_shader(const ShaderDescription& desc) override;
     SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 
-    std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const RayTracingPipelineDescription& desc) const override;
+    PipelineHandle create_pipeline(const GraphicsPipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const ComputePipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const RayTracingPipelineDescription& desc) override;
 
     DescriptorSetLayoutHandle create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const override;
     PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const override;
@@ -93,11 +92,11 @@ class VulkanDevice : public Device
         DescriptorSetAllocationType type,
         uint32_t variable_count = 0) const override;
 
-    std::shared_ptr<Fence> create_fence(uint64_t initial_value) const override;
+    FenceHandle create_fence(uint64_t initial_value = 0) override;
 
-    std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const override;
+    SwapchainHandle create_swapchain(const SwapchainDescription& desc) override;
 
-    std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const override;
+    GpuHeapHandle create_gpu_heap(const GpuHeapDescription& desc) override;
 
     VulkanResources& get_resources() const { return *m_resources; }
 

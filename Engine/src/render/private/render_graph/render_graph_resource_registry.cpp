@@ -38,10 +38,10 @@ size_t RenderGraphResourceRegistry::ImageCacheKey::hash() const
 
 std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
     const BufferDescription& desc,
-    const std::shared_ptr<GpuHeap>& heap,
+    GpuHeapHandle heap,
     uint64_t offset)
 {
-    const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
+    const MemoryPlacement placement{.heap = heap, .offset = offset};
     const BufferCacheKey key{
         .size = desc.size,
         .stride = desc.stride,
@@ -56,7 +56,6 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
     if (it == m_buffer_cache.end())
     {
         BufferResourceInfo resource_info{};
-        resource_info.heap = heap;
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_buffer(desc, placement);
 
@@ -70,10 +69,10 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
 
 std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     const ImageDescription& desc,
-    const std::shared_ptr<GpuHeap>& heap,
+    GpuHeapHandle heap,
     uint64_t offset)
 {
-    const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
+    const MemoryPlacement placement{.heap = heap, .offset = offset};
     const ImageCacheKey key{
         .width = desc.width,
         .height = desc.height,
@@ -94,7 +93,6 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     if (it == m_image_cache.end())
     {
         ImageResourceInfo resource_info{};
-        resource_info.heap = heap;
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_image(desc, placement);
 
@@ -106,26 +104,25 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     return it->second.resource;
 }
 
-template <typename CacheT>
-static void purge_resources(CacheT& cache, bool force)
+template <typename CacheT, typename PredicateT>
+static void purge_resources(CacheT& cache, const PredicateT& should_purge)
 {
     for (auto it = cache.begin(); it != cache.end();)
     {
-        auto& info = it->second;
+        const auto& [key, info] = *it;
 
-        if (info.frames_non_used > MAX_FRAMES_NON_USED_BEFORE_PURGE || force)
+        if (should_purge(key, info))
         {
             MIZU_ASSERT(
                 info.resource.use_count() == 1,
                 "Resource should only be owned by the registry when purged, but it has {} references",
                 info.resource.use_count());
 
-            // The cache entry is the last owner, erasing it retires the resource before its heap
+            // The cache entry is the last owner, erasing it retires the resource
             it = cache.erase(it);
             continue;
         }
 
-        info.frames_non_used += 1;
         ++it;
     }
 }
@@ -134,16 +131,41 @@ void RenderGraphResourceRegistry::purge()
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, false);
-    purge_resources(m_image_cache, false);
+    const auto is_unused = [](const auto& /*key*/, const ResourceInfo& info) {
+        return info.frames_non_used > MAX_FRAMES_NON_USED_BEFORE_PURGE;
+    };
+
+    purge_resources(m_buffer_cache, is_unused);
+    purge_resources(m_image_cache, is_unused);
+
+    for (auto& [key, info] : m_buffer_cache)
+        info.frames_non_used += 1;
+    for (auto& [key, info] : m_image_cache)
+        info.frames_non_used += 1;
+}
+
+void RenderGraphResourceRegistry::purge_heap(GpuHeapHandle heap)
+{
+    MIZU_PROFILE_SCOPED;
+
+    const auto is_in_heap = [heap](const auto& key, const ResourceInfo& /*info*/) {
+        return key.heap == heap;
+    };
+
+    purge_resources(m_buffer_cache, is_in_heap);
+    purge_resources(m_image_cache, is_in_heap);
 }
 
 void RenderGraphResourceRegistry::reset()
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, true);
-    purge_resources(m_image_cache, true);
+    const auto always = [](const auto& /*key*/, const ResourceInfo& /*info*/) {
+        return true;
+    };
+
+    purge_resources(m_buffer_cache, always);
+    purge_resources(m_image_cache, always);
 }
 
 } // namespace Mizu

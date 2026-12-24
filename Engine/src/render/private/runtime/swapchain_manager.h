@@ -26,6 +26,10 @@ class SwapchainManager
 {
   public:
     SwapchainManager() = default;
+    ~SwapchainManager();
+
+    SwapchainManager(const SwapchainManager&) = delete;
+    SwapchainManager& operator=(const SwapchainManager&) = delete;
 
     bool init(const SwapchainManagerDescription& desc);
 
@@ -36,7 +40,7 @@ class SwapchainManager
     const SyncPoint& get_image_ready() const { return m_image_ready; }
 
   private:
-    std::shared_ptr<Swapchain> m_swapchain{};
+    UniqueHandle<Swapchain> m_swapchain{};
 
     SyncPoint m_image_ready{};
     uint32_t m_image_idx = 0;

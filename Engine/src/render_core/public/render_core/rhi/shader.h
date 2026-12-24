@@ -6,6 +6,7 @@
 #include "base/utils/enum_utils.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/rhi/handle.h"
 
 namespace Mizu
 {
@@ -45,5 +46,7 @@ class MIZU_RENDER_CORE_API Shader
     virtual const std::string& get_entry_point() const = 0;
     virtual ShaderType get_type() const = 0;
 };
+
+using ShaderHandle = Handle<Shader>;
 
 } // namespace Mizu

@@ -10,9 +10,6 @@
 namespace Mizu::Dx12
 {
 
-// Forward declarations
-class Dx12Pipeline;
-
 class Dx12CommandBuffer : public CommandBuffer
 {
   public:
@@ -34,7 +31,7 @@ class Dx12CommandBuffer : public CommandBuffer
     void set_viewport(const Viewport& viewport) override;
     void set_scissor(const Scissor& scissor) override;
 
-    void bind_pipeline(std::shared_ptr<Pipeline> pipeline) override;
+    void bind_pipeline(PipelineHandle pipeline) override;
 
     void bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset = 0) override;
     void bind_index_buffer(
@@ -95,14 +92,14 @@ class Dx12CommandBuffer : public CommandBuffer
         const BufferResource& buffer,
         const CopyImageToBufferInfo& info) const override;
 
-    void build_blas(const AccelerationStructure& blas, const BufferResource& scratch_buffer) const override;
+    void build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const override;
     void build_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const override;
     void update_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const override;
@@ -120,7 +117,7 @@ class Dx12CommandBuffer : public CommandBuffer
     CommandBufferType m_type;
 
     bool m_render_pass_active = false;
-    std::shared_ptr<Dx12Pipeline> m_bound_pipeline = nullptr;
+    PipelineHandle m_bound_pipeline{};
 
 #if MIZU_PROFILING_ENABLED
     TracyD3D12Ctx m_tracy_ctx = nullptr;

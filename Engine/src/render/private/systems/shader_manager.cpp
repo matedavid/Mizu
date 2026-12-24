@@ -37,7 +37,7 @@ static ShaderBytecodeTarget get_shader_bytecode_target_for_graphics_api(Graphics
     }
 }
 
-std::shared_ptr<Shader> ShaderManager::get_shader(ShaderAssetHandle handle)
+ShaderHandle ShaderManager::get_shader(ShaderAssetHandle handle)
 {
     const auto it = m_shader_cache.find(handle);
     if (it != m_shader_cache.end())
@@ -47,7 +47,7 @@ std::shared_ptr<Shader> ShaderManager::get_shader(ShaderAssetHandle handle)
         get_shader_bytecode_target_for_graphics_api(g_render_device->get_api());
 
     if (!load_shader_and_reflection(handle, bytecode_target))
-        return nullptr;
+        return ShaderHandle{};
 
     return m_shader_cache.find(handle)->second;
 }
@@ -98,8 +98,7 @@ bool ShaderManager::load_shader_and_reflection(ShaderAssetHandle handle, ShaderB
     desc.entry_point = metadata.get_entry_point();
     desc.type = metadata.shader_type;
 
-    const auto shader = g_render_device->create_shader(desc);
-    m_shader_cache.emplace(handle, shader);
+    m_shader_cache.emplace(handle, UniqueHandle<Shader>{g_render_device->create_shader(desc)});
 
     const ShaderReflection reflection = ShaderReflection::parse(reflection_payload);
     m_reflection_cache.emplace(handle, reflection);
@@ -107,17 +106,17 @@ bool ShaderManager::load_shader_and_reflection(ShaderAssetHandle handle, ShaderB
     return true;
 }
 
-std::shared_ptr<Shader> get_shader(const ShaderDeclaration& declaration)
+ShaderHandle get_shader(const ShaderDeclaration& declaration)
 {
     return get_shader(declaration.get_instance());
 }
 
-std::shared_ptr<Shader> get_shader(const ShaderInstance& instance)
+ShaderHandle get_shader(const ShaderInstance& instance)
 {
     return get_shader(instance.virtual_path, instance.entry_point, instance.type, instance.environment);
 }
 
-std::shared_ptr<Shader> get_shader(
+ShaderHandle get_shader(
     std::string_view virtual_path,
     std::string_view entry_point,
     ShaderType type,
@@ -126,7 +125,7 @@ std::shared_ptr<Shader> get_shader(
     return get_shader(get_shader_declaration_asset_handle(virtual_path, entry_point, type, environment));
 }
 
-std::shared_ptr<Shader> get_shader(ShaderAssetHandle handle)
+ShaderHandle get_shader(ShaderAssetHandle handle)
 {
     return ShaderManager::get().get_shader(handle);
 }

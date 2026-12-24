@@ -9,7 +9,7 @@
 namespace Mizu
 {
 
-GpuPageAllocator::GpuPageAllocator(const Device& device, GpuPageAllocatorDescription desc)
+GpuPageAllocator::GpuPageAllocator(Device& device, GpuPageAllocatorDescription desc)
     : m_device(device)
     , m_description(std::move(desc))
 {
@@ -80,7 +80,7 @@ void GpuPageAllocator::free_pages(std::span<const GpuPage> pages)
     {
         MIZU_ASSERT(
             page.index < m_heaps.size() * m_description.pages_per_heap
-                && m_heaps[page.index / m_description.pages_per_heap].get() == page.placement.heap,
+                && m_heaps[page.index / m_description.pages_per_heap] == page.placement.heap,
             "Freeing a page that does not belong to '{}'",
             m_description.name);
         MIZU_ASSERT(m_num_allocated_pages > 0, "Freeing more pages than allocated");
@@ -135,7 +135,7 @@ GpuPage GpuPageAllocator::make_page(uint32_t index) const
     return GpuPage{
         .placement =
             MemoryPlacement{
-                .heap = m_heaps[heap_index].get(),
+                .heap = m_heaps[heap_index],
                 .offset = static_cast<uint64_t>(page_in_heap) * m_description.page_size,
             },
         .index = index,

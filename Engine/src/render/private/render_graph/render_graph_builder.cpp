@@ -60,8 +60,7 @@ std::shared_ptr<ImageResource> RenderGraphPassResources::get_image(RenderGraphRe
     return it->second.resource.lock();
 }
 
-std::shared_ptr<AccelerationStructure> RenderGraphPassResources::get_acceleration_structure(
-    RenderGraphResource resource) const
+AccelerationStructureHandle RenderGraphPassResources::get_acceleration_structure(RenderGraphResource resource) const
 {
     const auto it = m_accel_struct_map.find(resource);
     MIZU_ASSERT(
@@ -69,7 +68,7 @@ std::shared_ptr<AccelerationStructure> RenderGraphPassResources::get_acceleratio
         "No acceleration structure with id {} found on RenderGraphPassResources",
         resource.id);
 
-    return it->second.resource.lock();
+    return it->second.resource;
 }
 
 FramebufferAttachment RenderGraphPassResources::get_framebuffer_attachment(
@@ -124,11 +123,11 @@ void RenderGraphPassResources::add_resource(
 
 void RenderGraphPassResources::add_resource(
     RenderGraphResource resource,
-    std::weak_ptr<AccelerationStructure> accel_struct,
+    AccelerationStructureHandle accel_struct,
     RenderGraphResourceUsageBits usage)
 {
     AccelerationStructureResourceUsage accel_struct_usage{};
-    accel_struct_usage.resource = std::move(accel_struct);
+    accel_struct_usage.resource = accel_struct;
     accel_struct_usage.usage = usage;
 
     m_accel_struct_map.insert({resource, accel_struct_usage});
@@ -481,7 +480,7 @@ RenderGraphResource RenderGraphBuilder::register_external_texture(
 }
 
 RenderGraphResource RenderGraphBuilder::register_external_acceleration_structure(
-    std::shared_ptr<AccelerationStructure> acceleration_structure,
+    AccelerationStructureHandle acceleration_structure,
     RenderGraphExternalAccelStructState state)
 {
     RenderGraphResource resource_ref{};
@@ -493,7 +492,7 @@ RenderGraphResource RenderGraphBuilder::register_external_acceleration_structure
     resource_desc.external_index = m_external_resources.size();
 
     RenderGraphExternalResourceDescription& external_resource_desc = m_external_resources.emplace_back();
-    external_resource_desc.value = std::move(acceleration_structure);
+    external_resource_desc.value = acceleration_structure;
     external_resource_desc.state = std::move(state);
 
     return resource_ref;
@@ -1040,8 +1039,7 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
     buffer_resources_map.reserve(m_resources.size());
     std::unordered_map<RenderGraphResource, std::shared_ptr<ImageResource>> image_resources_map;
     image_resources_map.reserve(m_resources.size());
-    std::unordered_map<RenderGraphResource, std::shared_ptr<AccelerationStructure>>
-        acceleration_structure_resources_map;
+    std::unordered_map<RenderGraphResource, AccelerationStructureHandle> acceleration_structure_resources_map;
     acceleration_structure_resources_map.reserve(m_resources.size());
 
     std::vector<AliasingResource> aliasing_resources;
@@ -1149,10 +1147,13 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
 
     if (transient_memory.needs_recreate(*memory_type, total_size))
     {
+        if (transient_memory.get_heap().is_valid())
+            resource_registry.purge_heap(transient_memory.get_heap());
+
         transient_memory.recreate(*memory_type, total_size);
     }
 
-    const std::shared_ptr<GpuHeap>& heap = transient_memory.get_heap();
+    const GpuHeapHandle heap = transient_memory.get_heap();
 
     for (const AliasingResource& resource : aliasing_resources)
     {
@@ -1245,10 +1246,8 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
                     pass_resources.add_resource(resource_desc.resource, accel_struct, access.usage);
 
                     // TODO: Investigate if transitions are needed for Acceleration Structures
-                    const AccelerationStructure& accel_struct_resource =
-                        *pass_resources.get_acceleration_structure(resource_desc.resource);
-                    const std::optional<AccelStructTransitionCmd> acquire_cmd = get_accel_struct_acquire_transition(
-                        batch, accel_struct_resource, access, batches, pass_to_batch);
+                    const std::optional<AccelStructTransitionCmd> acquire_cmd =
+                        get_accel_struct_acquire_transition(batch, accel_struct, access, batches, pass_to_batch);
 
                     push_transition(acquire_transition_batch, acquire_cmd);
 
@@ -1292,8 +1291,8 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
                     break;
                 }
                 case RenderGraphResourceType::AccelerationStructure: {
-                    const AccelerationStructure& accel_struct =
-                        *pass_resources.get_acceleration_structure(resource_desc.resource);
+                    const AccelerationStructureHandle accel_struct =
+                        pass_resources.get_acceleration_structure(resource_desc.resource);
                     const std::optional<AccelStructTransitionCmd> release_cmd =
                         get_accel_struct_release_transition(batch, accel_struct, access, batches, pass_to_batch);
 
@@ -1515,11 +1514,11 @@ struct RenderGraphTransitionTraits<ImageResource>
 };
 
 template <>
-struct RenderGraphTransitionTraits<AccelerationStructure>
+struct RenderGraphTransitionTraits<AccelerationStructureHandle>
 {
     using StateType = AccelerationStructureResourceState;
     using CmdType = AccelStructTransitionCmd;
-    using ResourceType = AccelerationStructure;
+    using ResourceType = AccelerationStructureHandle;
 
     static StateType convert_usage(RenderGraphResourceUsageBits usage, const ResourceType&)
     {
@@ -1768,23 +1767,23 @@ std::optional<ImageTransitionCmd> RenderGraphBuilder::get_image_release_transiti
 
 std::optional<AccelStructTransitionCmd> RenderGraphBuilder::get_accel_struct_acquire_transition(
     CommandBufferBatch& batch,
-    const AccelerationStructure& accel_struct,
+    AccelerationStructureHandle accel_struct,
     const RenderGraphAccessRecord& access,
     std::span<const CommandBufferBatch> batches,
     std::span<const size_t> pass_to_batch)
 {
-    return RenderGraphBuilderTransitionHelper::get_resource_acquire_transition<AccelerationStructure>(
+    return RenderGraphBuilderTransitionHelper::get_resource_acquire_transition<AccelerationStructureHandle>(
         *this, batch, accel_struct, access, batches, pass_to_batch);
 }
 
 std::optional<AccelStructTransitionCmd> RenderGraphBuilder::get_accel_struct_release_transition(
     CommandBufferBatch& batch,
-    const AccelerationStructure& accel_struct,
+    AccelerationStructureHandle accel_struct,
     const RenderGraphAccessRecord& access,
     std::span<const CommandBufferBatch> batches,
     std::span<const size_t> pass_to_batch)
 {
-    return RenderGraphBuilderTransitionHelper::get_resource_release_transition<AccelerationStructure>(
+    return RenderGraphBuilderTransitionHelper::get_resource_release_transition<AccelerationStructureHandle>(
         *this, batch, accel_struct, access, batches, pass_to_batch);
 }
 

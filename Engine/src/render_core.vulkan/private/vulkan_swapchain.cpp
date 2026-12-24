@@ -22,7 +22,7 @@ namespace Mizu::Vulkan
 
 VulkanSwapchain::VulkanSwapchain(SwapchainDescription desc) : m_description(std::move(desc))
 {
-    m_image_ready_fence = std::make_unique<VulkanFence>(0);
+    m_image_ready_fence = VulkanContext.device->create_fence();
 
     retrieve_surface();
     retrieve_swapchain_information();
@@ -91,20 +91,22 @@ std::optional<SyncPoint> VulkanSwapchain::acquire_next_image()
         VK_CHECK_RESULT(result);
     }
 
+    const VkSemaphore image_ready_semaphore = VulkanContext.device->get_resources().get(m_image_ready_fence).handle();
+
     inplace_vector<VkSemaphoreSubmitInfo, 2> waits;
     waits.push_back(vulkan_semaphore_submit_info(acquire->semaphore, 0));
     if (m_image_ready_value > 0)
-        waits.push_back(vulkan_semaphore_submit_info(m_image_ready_fence->handle(), m_image_ready_value));
+        waits.push_back(vulkan_semaphore_submit_info(image_ready_semaphore, m_image_ready_value));
 
     m_image_ready_value += 1;
     acquire->image_ready_value = m_image_ready_value;
 
-    const std::array signals = {vulkan_semaphore_submit_info(m_image_ready_fence->handle(), m_image_ready_value)};
+    const std::array signals = {vulkan_semaphore_submit_info(image_ready_semaphore, m_image_ready_value)};
 
     VulkanContext.device->get_native_queue(CommandBufferType::Graphics)
         .submit_interop(std::span<const VkSemaphoreSubmitInfo>(waits.data(), waits.size()), signals);
 
-    return SyncPoint{m_image_ready_fence.get(), m_image_ready_value};
+    return SyncPoint{.fence = m_image_ready_fence, .value = m_image_ready_value};
 }
 
 void VulkanSwapchain::present(const SyncPoint& rendering_done)

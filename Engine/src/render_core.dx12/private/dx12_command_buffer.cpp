@@ -58,7 +58,7 @@ void Dx12CommandBuffer::begin()
 
 void Dx12CommandBuffer::end()
 {
-    m_bound_pipeline = nullptr;
+    m_bound_pipeline = {};
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
@@ -74,9 +74,10 @@ void Dx12CommandBuffer::end()
 
 void Dx12CommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set)
 {
-    MIZU_ASSERT(m_bound_pipeline != nullptr, "Can't bind resource group because no pipeline has been bound");
+    MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't bind resource group because no pipeline has been bound");
 
-    const Dx12RootSignatureInfo& root_signature_info = m_bound_pipeline->get_root_signature_info();
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+    const Dx12RootSignatureInfo& root_signature_info = native_pipeline.get_root_signature_info();
     const Dx12DescriptorSet& native_descriptor_set = static_cast<const Dx12DescriptorSet&>(descriptor_set);
 
     MIZU_ASSERT(set < MAX_DESCRIPTOR_SET_COUNT, "Descriptor set index {} exceeds MAX_DESCRIPTOR_SET_COUNT", set);
@@ -86,7 +87,7 @@ void Dx12CommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set,
     {
         const D3D12_GPU_DESCRIPTOR_HANDLE resource_gpu_handle = native_descriptor_set.get_resource_gpu_handle();
 
-        switch (m_bound_pipeline->get_pipeline_type())
+        switch (native_pipeline.get_pipeline_type())
         {
         case PipelineType::Graphics:
             m_command_list->SetGraphicsRootDescriptorTable(resource_param_idx, resource_gpu_handle);
@@ -110,7 +111,7 @@ void Dx12CommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set,
             "No sampler root parameter found for descriptor set {}",
             set);
 
-        switch (m_bound_pipeline->get_pipeline_type())
+        switch (native_pipeline.get_pipeline_type())
         {
         case PipelineType::Graphics:
             m_command_list->SetGraphicsRootDescriptorTable(sampler_param_idx, sampler_gpu_handle);
@@ -127,10 +128,11 @@ void Dx12CommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set,
 
 void Dx12CommandBuffer::push_constant(uint32_t size, const void* data) const
 {
-    const Dx12RootSignatureInfo& root_signature_info = m_bound_pipeline->get_root_signature_info();
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+    const Dx12RootSignatureInfo& root_signature_info = native_pipeline.get_root_signature_info();
     const uint32_t num_32bit_values = (size + 3) / 4;
 
-    switch (m_bound_pipeline->get_pipeline_type())
+    switch (native_pipeline.get_pipeline_type())
     {
     case PipelineType::Graphics:
         m_command_list->SetGraphicsRoot32BitConstants(
@@ -250,7 +252,7 @@ void Dx12CommandBuffer::end_render_pass()
     m_command_list->EndRenderPass();
 
     m_render_pass_active = false;
-    m_bound_pipeline = nullptr;
+    m_bound_pipeline = {};
 }
 
 void Dx12CommandBuffer::set_viewport(const Viewport& viewport)
@@ -277,7 +279,7 @@ void Dx12CommandBuffer::set_scissor(const Scissor& scissor)
     m_command_list->RSSetScissorRects(1, &dx12_scissor);
 }
 
-void Dx12CommandBuffer::bind_pipeline(std::shared_ptr<Pipeline> pipeline)
+void Dx12CommandBuffer::bind_pipeline(PipelineHandle pipeline)
 {
 #if MIZU_DX12_VALIDATIONS_ENABLED
     if (m_render_pass_active)
@@ -294,37 +296,39 @@ void Dx12CommandBuffer::bind_pipeline(std::shared_ptr<Pipeline> pipeline)
     }
 #endif
 
-    m_bound_pipeline = std::static_pointer_cast<Dx12Pipeline>(pipeline);
+    m_bound_pipeline = pipeline;
 
-    switch (m_bound_pipeline->get_pipeline_type())
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+
+    switch (native_pipeline.get_pipeline_type())
     {
     case PipelineType::Graphics:
-        m_command_list->SetGraphicsRootSignature(m_bound_pipeline->get_root_signature());
+        m_command_list->SetGraphicsRootSignature(native_pipeline.get_root_signature());
 
         // The draw index root constant could not be written if indirect drawing isn't used. Initialize it to 0 here so
         // that any shader that uses it does not read uninitialized data.
         m_command_list->SetGraphicsRoot32BitConstant(
-            m_bound_pipeline->get_root_signature_info().draw_indirect_index_root_param_index, 0, 0);
+            native_pipeline.get_root_signature_info().draw_indirect_index_root_param_index, 0, 0);
 
         // TODO: Should probably depend on the topology of the GraphicsPipeline, not sure if I have that option in the
         // GraphicsPipeline creation.
         m_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         break;
     case PipelineType::Compute:
-        m_command_list->SetComputeRootSignature(m_bound_pipeline->get_root_signature());
+        m_command_list->SetComputeRootSignature(native_pipeline.get_root_signature());
         break;
     case PipelineType::RayTracing:
-        m_command_list->SetComputeRootSignature(m_bound_pipeline->get_root_signature());
+        m_command_list->SetComputeRootSignature(native_pipeline.get_root_signature());
         break;
     }
 
-    if (m_bound_pipeline->get_pipeline_type() == PipelineType::RayTracing)
+    if (native_pipeline.get_pipeline_type() == PipelineType::RayTracing)
     {
-        m_command_list->SetPipelineState1(m_bound_pipeline->get_ray_tracing_state_object());
+        m_command_list->SetPipelineState1(native_pipeline.get_ray_tracing_state_object());
     }
     else
     {
-        m_command_list->SetPipelineState(m_bound_pipeline->handle());
+        m_command_list->SetPipelineState(native_pipeline.handle());
     }
 }
 
@@ -421,11 +425,12 @@ void Dx12CommandBuffer::draw(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw because no graphics pipeline has been bound");
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw because no vertex buffer has been bound");
 
@@ -455,7 +460,7 @@ void Dx12CommandBuffer::draw_indexed(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed because no graphics pipeline has been bound");
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
@@ -473,7 +478,8 @@ void Dx12CommandBuffer::draw_indexed(
         first_index,
         m_debug_bound_index_buffer.index_count);
 
-    if (m_bound_pipeline->has_vertex_input())
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
         MIZU_ASSERT(
@@ -495,11 +501,13 @@ void Dx12CommandBuffer::draw_indirect(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indirect because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indirect because no graphics pipeline has been bound");
 
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(
             m_debug_bound_vertex_buffer.is_bound, "Can't draw_indirect because no vertex buffer has been bound");
@@ -513,7 +521,7 @@ void Dx12CommandBuffer::draw_indirect(
 
     const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
 
-    ID3D12CommandSignature* command_signature = m_bound_pipeline->get_draw_indirect_command_signature();
+    ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indirect_command_signature();
     m_command_list->ExecuteIndirect(command_signature, draw_count, native_buffer.handle(), offset, nullptr, 0);
 }
 
@@ -527,11 +535,13 @@ void Dx12CommandBuffer::draw_indirect_count(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indirect_count because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indirect_count because no graphics pipeline has been bound");
 
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(
             m_debug_bound_vertex_buffer.is_bound, "Can't draw_indirect_count because no vertex buffer has been bound");
@@ -547,7 +557,7 @@ void Dx12CommandBuffer::draw_indirect_count(
     const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
     const Dx12BufferResource& native_count_buffer = static_cast<const Dx12BufferResource&>(count_buffer);
 
-    ID3D12CommandSignature* command_signature = m_bound_pipeline->get_draw_indirect_command_signature();
+    ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indirect_command_signature();
     m_command_list->ExecuteIndirect(
         command_signature,
         max_draw_count,
@@ -565,11 +575,13 @@ void Dx12CommandBuffer::draw_indexed_indirect(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed_indirect because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed_indirect because no graphics pipeline has been bound");
 
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
     }
@@ -585,7 +597,7 @@ void Dx12CommandBuffer::draw_indexed_indirect(
 
     const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
 
-    ID3D12CommandSignature* command_signature = m_bound_pipeline->get_draw_indexed_indirect_command_signature();
+    ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indexed_indirect_command_signature();
     m_command_list->ExecuteIndirect(command_signature, draw_count, native_buffer.handle(), offset, nullptr, 0);
 }
 
@@ -599,11 +611,13 @@ void Dx12CommandBuffer::draw_indexed_indirect_count(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed_indirect_count because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed_indirect_count because no graphics pipeline has been bound");
 
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
     }
@@ -621,7 +635,7 @@ void Dx12CommandBuffer::draw_indexed_indirect_count(
     const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
     const Dx12BufferResource& native_count_buffer = static_cast<const Dx12BufferResource&>(count_buffer);
 
-    ID3D12CommandSignature* command_signature = m_bound_pipeline->get_draw_indexed_indirect_command_signature();
+    ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indexed_indirect_command_signature();
     m_command_list->ExecuteIndirect(
         command_signature,
         max_draw_count,
@@ -634,7 +648,7 @@ void Dx12CommandBuffer::draw_indexed_indirect_count(
 void Dx12CommandBuffer::dispatch(glm::uvec3 group_count) const
 {
     // TODO: Also check that is a compute pipeline
-    MIZU_ASSERT(m_bound_pipeline != nullptr, "Can't draw_indexed_instance because no compute pipeline has been bound");
+    MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't draw_indexed_instance because no compute pipeline has been bound");
 
     m_command_list->Dispatch(group_count.x, group_count.y, group_count.z);
 }
@@ -642,7 +656,7 @@ void Dx12CommandBuffer::dispatch(glm::uvec3 group_count) const
 void Dx12CommandBuffer::trace_rays(glm::uvec3 dimensions) const
 {
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::RayTracing,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::RayTracing,
         "Can't trace_rays because no ray tracing pipeline has been bound");
 
 #if MIZU_DX12_VALIDATIONS_ENABLED
@@ -656,8 +670,9 @@ void Dx12CommandBuffer::trace_rays(glm::uvec3 dimensions) const
         "trace_rays dimensions exceed the D3D12 limit of 2^30 total rays");
 #endif
 
+    const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
     const D3D12_DISPATCH_RAYS_DESC dispatch_desc =
-        m_bound_pipeline->get_dispatch_rays_desc(dimensions.x, dimensions.y, dimensions.z);
+        native_pipeline.get_dispatch_rays_desc(dimensions.x, dimensions.y, dimensions.z);
     m_command_list->DispatchRays(&dispatch_desc);
 }
 
@@ -891,7 +906,7 @@ static std::optional<D3D12_BUFFER_BARRIER> get_dx12_barrier(
     if (info.transition_mode == ResourceTransitionMode::Acquire)
         return std::nullopt;
 
-    const Dx12AccelerationStructure& native_as = static_cast<const Dx12AccelerationStructure&>(info.accel_struct);
+    const Dx12AccelerationStructure& native_as = Dx12Context.device->get_resources().get(info.accel_struct);
 
     const auto get_dx12_barrier_sync = [](AccelerationStructureResourceState state) -> D3D12_BARRIER_SYNC {
         switch (state)
@@ -1177,11 +1192,11 @@ void Dx12CommandBuffer::copy_image_to_buffer(
     m_command_list->CopyTextureRegion(&dst_location, 0, 0, 0, &src_location, &src_box);
 }
 
-void Dx12CommandBuffer::build_blas(const AccelerationStructure& blas, const BufferResource& scratch_buffer) const
+void Dx12CommandBuffer::build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const
 {
-    MIZU_ASSERT(blas.get_type() == AccelerationStructureType::BottomLevel, "Acceleration structure is not BLAS");
+    MIZU_ASSERT(blas->get_type() == AccelerationStructureType::BottomLevel, "Acceleration structure is not BLAS");
 
-    const Dx12AccelerationStructure& native_blas = static_cast<const Dx12AccelerationStructure&>(blas);
+    const Dx12AccelerationStructure& native_blas = Dx12Context.device->get_resources().get(blas);
     const Dx12BufferResource& native_scratch_buffer = static_cast<const Dx12BufferResource&>(scratch_buffer);
 
     const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& inputs = native_blas.get_inputs();
@@ -1197,15 +1212,15 @@ void Dx12CommandBuffer::build_blas(const AccelerationStructure& blas, const Buff
 
 static void build_tlas_internal(
     ID3D12GraphicsCommandList7* command_list,
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view,
     bool update)
 {
-    MIZU_ASSERT(tlas.get_type() == AccelerationStructureType::TopLevel, "Acceleration structure is not BLAS");
+    MIZU_ASSERT(tlas->get_type() == AccelerationStructureType::TopLevel, "Acceleration structure is not BLAS");
 
-    const Dx12AccelerationStructure& native_tlas = static_cast<const Dx12AccelerationStructure&>(tlas);
+    const Dx12AccelerationStructure& native_tlas = Dx12Context.device->get_resources().get(tlas);
     const Dx12BufferResource& native_instances = static_cast<const Dx12BufferResource&>(*instances_view.buffer);
     const Dx12BufferResource& native_scratch_buffer = static_cast<const Dx12BufferResource&>(*scratch_view.buffer);
 
@@ -1241,9 +1256,9 @@ static void build_tlas_internal(
     for (uint32_t i = 0; i < instances.size(); ++i)
     {
         const AccelerationStructureInstanceData& data = instances[i];
-        MIZU_ASSERT(data.blas != nullptr, "Blas at index {} is nullptr", i);
+        MIZU_ASSERT(data.blas.is_valid(), "Blas at index {} is invalid", i);
 
-        const Dx12AccelerationStructure& native_blas = static_cast<const Dx12AccelerationStructure&>(*data.blas);
+        const Dx12AccelerationStructure& native_blas = Dx12Context.device->get_resources().get(data.blas);
 
         D3D12_RAYTRACING_INSTANCE_DESC instance_desc{};
 
@@ -1272,7 +1287,7 @@ static void build_tlas_internal(
 }
 
 void Dx12CommandBuffer::build_tlas(
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view) const
@@ -1281,7 +1296,7 @@ void Dx12CommandBuffer::build_tlas(
 }
 
 void Dx12CommandBuffer::update_tlas(
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view) const

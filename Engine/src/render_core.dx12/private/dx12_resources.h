@@ -1,32 +1,67 @@
 #pragma once
 
-#include "base/debug/logging.h"
+#include "base/debug/assert.h"
 #include "render_core/rhi/handle_pool.h"
 
+#include "dx12_acceleration_structure.h"
+#include "dx12_gpu_heap.h"
+#include "dx12_pipeline.h"
 #include "dx12_sampler_state.h"
+#include "dx12_shader.h"
+#include "dx12_swapchain.h"
+#include "dx12_synchronization.h"
 
 namespace Mizu::Dx12
 {
 
 struct Dx12Resources
 {
+    // NOTE: Order matters, destruction (reverse order) must destroy last the resources that are used by other pools
+    // e.g. AccelerationStructure uses Buffer
+    HandlePool<Dx12Fence, Fence> fences;
+    HandlePool<Dx12GpuHeap, GpuHeap> gpu_heaps;
     HandlePool<Dx12SamplerState, SamplerState> samplers;
+    HandlePool<Dx12Shader, Shader> shaders;
+    HandlePool<Dx12AccelerationStructure, AccelerationStructure> acceleration_structures;
+    HandlePool<Dx12Pipeline, Pipeline> pipelines;
+    HandlePool<Dx12Swapchain, Swapchain> swapchains;
 
-    Dx12Resources(RetireQueue& retire_queue) : samplers(retire_queue) {}
+    Dx12Resources(RetireQueue& retire_queue)
+        : fences(retire_queue)
+        , gpu_heaps(retire_queue)
+        , samplers(retire_queue)
+        , shaders(retire_queue)
+        , acceleration_structures(retire_queue)
+        , pipelines(retire_queue)
+        , swapchains(retire_queue)
+    {
+    }
 
     ~Dx12Resources()
     {
-#define REPORT_LIVE_HANDLES(name)                                                                       \
-    do                                                                                                  \
-    {                                                                                                   \
-        const uint32_t live_count = name.get_live_count();                                              \
-        if (live_count != 0)                                                                            \
-            MIZU_LOG_ERROR("{} " #name " were not destroyed before destroying the device", live_count); \
-    } while (false)
+        check_leaks(swapchains, "swapchains");
+        check_leaks(pipelines, "pipelines");
+        check_leaks(acceleration_structures, "acceleration_structures");
+        check_leaks(shaders, "shaders");
+        check_leaks(samplers, "samplers");
+        check_leaks(gpu_heaps, "gpu_heaps");
+        check_leaks(fences, "fences");
+    }
 
-        REPORT_LIVE_HANDLES(samplers);
+    Dx12Fence& get(FenceHandle handle) { return fences.get(handle); }
+    Dx12GpuHeap& get(GpuHeapHandle handle) { return gpu_heaps.get(handle); }
+    Dx12SamplerState& get(SamplerHandle handle) { return samplers.get(handle); }
+    Dx12Shader& get(ShaderHandle handle) { return shaders.get(handle); }
+    Dx12AccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }
+    Dx12Pipeline& get(PipelineHandle handle) { return pipelines.get(handle); }
+    Dx12Swapchain& get(SwapchainHandle handle) { return swapchains.get(handle); }
 
-#undef REPORT_LIVE_HANDLES
+  private:
+    template <typename PoolT>
+    static void check_leaks(const PoolT& pool, std::string_view name)
+    {
+        const uint32_t live_count = pool.get_live_count();
+        MIZU_ASSERT(live_count == 0, "{} {} were not destroyed before destroying the device", live_count, name);
     }
 };
 

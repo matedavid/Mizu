@@ -12,7 +12,7 @@ namespace
 
 void validate_bind_memory(const MemoryPlacement& memory, uint64_t page_size, std::string_view resource_name)
 {
-    MIZU_ASSERT(memory.heap != nullptr, "Sparse bind of resource '{}' requires a heap", resource_name);
+    MIZU_ASSERT(memory.heap.is_valid(), "Sparse bind of resource '{}' requires a heap", resource_name);
     MIZU_ASSERT(
         memory.offset % page_size == 0,
         "Sparse bind heap offset of resource '{}' must be page aligned (page size = {})",
