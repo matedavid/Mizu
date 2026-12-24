@@ -2,9 +2,7 @@
 
 #include "base/debug/assert.h"
 #include "base/debug/profiling.h"
-#include "core/game_context.h"
 #include "core/runtime.h"
-#include "core/window.h"
 
 #include "render/runtime/game_renderer.h"
 #include "state_manager/state_manager_coordinator.h"
@@ -49,6 +47,11 @@ void RenderLoop::create_update_jobs()
         .submit();
 }
 
+void RenderLoop::request_stop()
+{
+    m_stop_requested.store(true, std::memory_order_relaxed);
+}
+
 void RenderLoop::prepare_frame_job()
 {
     MIZU_PROFILE_SCOPED;
@@ -88,9 +91,7 @@ void RenderLoop::apply_state_manager_updates() const
 
 void RenderLoop::recursive_job()
 {
-    const Window& window = g_game_context->get_window();
-
-    if (!window.should_close())
+    if (!m_stop_requested.load(std::memory_order_relaxed))
         create_update_jobs();
     else
         shutdown_job();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 
@@ -17,10 +18,12 @@ class MIZU_RENDER_API RenderLoop
     RenderLoop(GameRenderer& game_renderer, std::function<void()> shutdown_job);
 
     void create_update_jobs();
+    void request_stop();
 
   private:
     GameRenderer& m_game_renderer;
     std::function<void()> m_shutdown_job;
+    std::atomic<bool> m_stop_requested = false;
 
     RenderFrameTiming m_frame_timing;
     std::chrono::high_resolution_clock::time_point m_start_time;

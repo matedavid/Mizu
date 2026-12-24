@@ -183,17 +183,15 @@ bool MainLoop::init_simulation()
 
 void MainLoop::run()
 {
-    SimulationLoop simulation_loop{*m_game_simulation, &MainLoop::shutdown_job};
-    RenderLoop render_loop{*g_game_renderer, &MainLoop::shutdown_job};
+    // The simulation must stop before the renderer, because it can be waiting for the renderer to consume a tick
+    RenderLoop render_loop{*g_game_renderer, []() { g_job_system->kill(); }};
+    SimulationLoop simulation_loop{*m_game_simulation, [&render_loop]() { render_loop.request_stop(); }};
 
     run_multi_threaded(simulation_loop, render_loop);
 }
 
 void MainLoop::run_multi_threaded(SimulationLoop& simulation_loop, RenderLoop& render_loop)
 {
-    // 2 = simulation + rendering shutdown jobs
-    m_shutdown_counter.store(2);
-
     simulation_loop.init();
 
     simulation_loop.create_update_job();
@@ -203,16 +201,6 @@ void MainLoop::run_multi_threaded(SimulationLoop& simulation_loop, RenderLoop& r
 
     g_job_system->kill();
     g_job_system->wait_workers_dead();
-}
-
-void MainLoop::shutdown_job()
-{
-    MIZU_PROFILE_SCOPED;
-
-    if (m_shutdown_counter.fetch_sub(1, std::memory_order_seq_cst) == 1)
-    {
-        g_job_system->kill();
-    }
 }
 
 } // namespace Mizu
