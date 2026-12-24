@@ -4,6 +4,7 @@
 #include "render_core/rhi/handle_pool.h"
 
 #include "vulkan_acceleration_structure.h"
+#include "vulkan_descriptors.h"
 #include "vulkan_gpu_heap.h"
 #include "vulkan_pipeline.h"
 #include "vulkan_sampler_state.h"
@@ -25,6 +26,8 @@ struct VulkanResources
     HandlePool<VulkanAccelerationStructure, AccelerationStructure> acceleration_structures;
     HandlePool<VulkanPipeline, Pipeline> pipelines;
     HandlePool<VulkanSwapchain, Swapchain> swapchains;
+    HandlePool<VulkanDescriptorSet, DescriptorSet> descriptors;
+    TransientHandlePool<VulkanDescriptorSet, DescriptorSet> transient_descriptors;
 
     VulkanResources(RetireQueue& retire_queue)
         : fences(retire_queue)
@@ -34,11 +37,14 @@ struct VulkanResources
         , acceleration_structures(retire_queue)
         , pipelines(retire_queue)
         , swapchains(retire_queue)
+        , descriptors(retire_queue)
+        , transient_descriptors(VulkanDescriptorManager::MAX_DESCRIPTOR_SETS)
     {
     }
 
     ~VulkanResources()
     {
+        check_leaks(descriptors, "descriptors");
         check_leaks(swapchains, "swapchains");
         check_leaks(pipelines, "pipelines");
         check_leaks(acceleration_structures, "acceleration_structures");
@@ -55,6 +61,10 @@ struct VulkanResources
     VulkanAccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }
     VulkanPipeline& get(PipelineHandle handle) { return pipelines.get(handle); }
     VulkanSwapchain& get(SwapchainHandle handle) { return swapchains.get(handle); }
+    VulkanDescriptorSet& get(DescriptorSetHandle handle)
+    {
+        return static_cast<VulkanDescriptorSet&>(*handle.operator->());
+    }
 
   private:
     template <typename PoolT>

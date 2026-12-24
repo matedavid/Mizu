@@ -32,15 +32,12 @@ VulkanDescriptorSet::~VulkanDescriptorSet()
     switch (m_type)
     {
     case DescriptorSetAllocationType::Transient:
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-        m_manager.transient_descriptor_set_freed(this);
-#endif
         break;
     case DescriptorSetAllocationType::Persistent:
-        VulkanContext.device->retire(
-            [&manager = m_manager, set = m_descriptor_set]() { manager.free_persistent(set); });
+        m_manager.free_persistent(m_descriptor_set);
         break;
     case DescriptorSetAllocationType::Bindless:
+        m_manager.free_bindless(m_descriptor_set);
         break;
     }
 }
@@ -270,8 +267,6 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
 {
     MIZU_ASSERT(desc.num_transient_pools >= 1, "Minumum one transient pool is needed");
 
-    static constexpr uint32_t MAX_DESCRIPTOR_SETS = 100;
-
     for (uint32_t i = 0; i < desc.num_transient_pools; ++i)
     {
         VkDescriptorPoolCreateInfo transient_create_info{};
@@ -304,7 +299,8 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
         VkDescriptorPoolCreateInfo bindless_create_info{};
         bindless_create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         bindless_create_info.pNext = nullptr;
-        bindless_create_info.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+        bindless_create_info.flags =
+            VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
         bindless_create_info.maxSets = MAX_DESCRIPTOR_SETS;
         bindless_create_info.poolSizeCount = static_cast<uint32_t>(desc.bindless_pool_sizes.size());
         bindless_create_info.pPoolSizes = desc.bindless_pool_sizes.data();
@@ -312,13 +308,6 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
         VK_CHECK(vkCreateDescriptorPool(
             VulkanContext.device->handle(), &bindless_create_info, nullptr, &m_bindless_descriptor_pool));
     }
-
-#if MIZU_DEBUG
-    for (uint32_t i = 0; i < m_transient_descriptor_pools.size(); ++i)
-    {
-        m_tracked_transient_resources.emplace_back();
-    }
-#endif
 }
 
 VulkanDescriptorManager::~VulkanDescriptorManager()
@@ -329,7 +318,7 @@ VulkanDescriptorManager::~VulkanDescriptorManager()
     vkDestroyDescriptorPool(VulkanContext.device->handle(), m_bindless_descriptor_pool, nullptr);
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
+VkDescriptorSet VulkanDescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
 
@@ -345,33 +334,11 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_transient(Descr
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    const auto vulkan_descriptor_set =
-        std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Transient);
-
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-    transient_descriptor_set_created(vulkan_descriptor_set.get());
-#endif
-
-    return vulkan_descriptor_set;
+    return descriptor_set;
 }
 
 void VulkanDescriptorManager::reset_transient(uint32_t pool_idx)
 {
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (!m_tracked_transient_resources.empty())
-    {
-        for (const VulkanDescriptorSet* ds : m_tracked_transient_resources[pool_idx])
-        {
-            MIZU_LOG_WARNING(
-                "Still living DescriptorSet reference with address '{}' when trying to reset the transient "
-                "descriptors, this could cause problems if the DescriptorSet is bound after this call.",
-                reinterpret_cast<uintptr_t>(ds));
-        }
-
-        m_tracked_transient_resources[pool_idx].clear();
-    }
-#endif
-
     MIZU_ASSERT(
         pool_idx < m_transient_descriptor_pools.size(),
         "Invalid pool idx {} when number of requested transient pools is {}",
@@ -385,7 +352,7 @@ void VulkanDescriptorManager::reset_transient(uint32_t pool_idx)
         VulkanContext.device->handle(), m_transient_descriptor_pools[m_current_transient_pool_idx], 0));
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
+VkDescriptorSet VulkanDescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
 
@@ -401,7 +368,7 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(Desc
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    return std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Persistent);
+    return descriptor_set;
 }
 
 void VulkanDescriptorManager::free_persistent(VkDescriptorSet set)
@@ -410,9 +377,7 @@ void VulkanDescriptorManager::free_persistent(VkDescriptorSet set)
     VK_CHECK(vkFreeDescriptorSets(VulkanContext.device->handle(), m_persistent_descriptor_pool, 1, &set));
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
-    DescriptorSetLayoutHandle layout,
-    uint32_t variable_count)
+VkDescriptorSet VulkanDescriptorManager::allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count)
 {
     MIZU_ASSERT(variable_count > 0, "Non-zero variable_count is required when allocating bindless");
 
@@ -436,27 +401,13 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    return std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Bindless);
+    return descriptor_set;
 }
 
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-
-void VulkanDescriptorManager::transient_descriptor_set_created(VulkanDescriptorSet* descriptor_set)
+void VulkanDescriptorManager::free_bindless(VkDescriptorSet set)
 {
-    m_tracked_transient_resources[m_current_transient_pool_idx].insert(descriptor_set);
+    const std::lock_guard lock(m_bindless_mutex);
+    VK_CHECK(vkFreeDescriptorSets(VulkanContext.device->handle(), m_bindless_descriptor_pool, 1, &set));
 }
-
-void VulkanDescriptorManager::transient_descriptor_set_freed(VulkanDescriptorSet* descriptor_set)
-{
-    MIZU_ASSERT(
-        m_tracked_transient_resources[m_current_transient_pool_idx].contains(descriptor_set),
-        "Trying to free descriptor set that is not tracked with address '{}' and current transient pool '{}'",
-        reinterpret_cast<uintptr_t>(descriptor_set),
-        m_current_transient_pool_idx);
-
-    m_tracked_transient_resources[m_current_transient_pool_idx].erase(descriptor_set);
-}
-
-#endif
 
 } // namespace Mizu::Vulkan

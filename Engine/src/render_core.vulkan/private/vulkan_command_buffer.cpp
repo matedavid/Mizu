@@ -81,12 +81,12 @@ void VulkanCommandBuffer::end()
     VK_CHECK(vkEndCommandBuffer(m_command_buffer));
 }
 
-void VulkanCommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set)
+void VulkanCommandBuffer::bind_descriptor_set(DescriptorSetHandle descriptor_set, uint32_t set)
 {
     MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't bind resource group because no pipeline has been bound");
 
     const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
-    const VulkanDescriptorSet& native_descriptor_set = static_cast<const VulkanDescriptorSet&>(descriptor_set);
+    const VulkanDescriptorSet& native_descriptor_set = VulkanContext.device->get_resources().get(descriptor_set);
 
     VkDescriptorSet native_set = native_descriptor_set.handle();
     vkCmdBindDescriptorSets(

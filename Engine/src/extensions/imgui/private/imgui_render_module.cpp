@@ -146,7 +146,7 @@ class TexturePool
         return it->second.bindless_slot;
     }
 
-    std::shared_ptr<DescriptorSet> get_bindless_descriptor_set() const { return m_textures_descriptor_set; }
+    DescriptorSetHandle get_bindless_descriptor_set() const { return m_textures_descriptor_set; }
 
   private:
     struct TextureEntry
@@ -158,7 +158,7 @@ class TexturePool
     std::unordered_map<ImGuiTextureId, TextureEntry> m_texture_entries_map{};
 
     std::stack<uint32_t> m_available_bindless_slots{};
-    std::shared_ptr<DescriptorSet> m_textures_descriptor_set{};
+    UniqueHandle<DescriptorSet> m_textures_descriptor_set{};
 
     struct PendingRelease
     {
@@ -416,12 +416,12 @@ void ImGuiRenderModule::build_render_graph(
                 WriteDescriptor::SamplerState(0, sampler),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 ImGuiDrawLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
-            command.bind_descriptor_set(*descriptor_set, 0);
-            command.bind_descriptor_set(*s_texture_pool->get_bindless_descriptor_set(), 1);
+            command.bind_descriptor_set(descriptor_set, 0);
+            command.bind_descriptor_set(s_texture_pool->get_bindless_descriptor_set(), 1);
 
             struct PushConstant
             {

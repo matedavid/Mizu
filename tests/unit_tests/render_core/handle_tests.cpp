@@ -44,6 +44,7 @@ class BackendResource : public Resource
 };
 
 using ResourcePool = HandlePool<BackendResource, Resource>;
+using TransientResourcePool = TransientHandlePool<BackendResource, Resource>;
 using ResourceHandle = Handle<Resource>;
 using UniqueResourceHandle = UniqueHandle<Resource>;
 
@@ -362,6 +363,126 @@ TEST_CASE("HandlePool can be used from multiple threads", "[RenderCore]")
 
     REQUIRE(num_errors == 0);
     REQUIRE(pool.get_live_count() == 0);
+}
+
+TEST_CASE("TransientHandlePool creates objects", "[RenderCore]")
+{
+    TransientResourcePool pool{4};
+
+    const ResourceHandle first = pool.create(1u);
+    const ResourceHandle second = pool.create(2u);
+
+    REQUIRE(first.is_valid());
+    REQUIRE(first != second);
+    REQUIRE(first.is_alive());
+    REQUIRE(second.is_alive());
+
+    REQUIRE(pool.get(first).get_value() == 1);
+    REQUIRE(second->get_value() == 2);
+}
+
+TEST_CASE("TransientHandlePool reset destroys all the objects", "[RenderCore]")
+{
+    uint32_t num_destroyed = 0;
+    TransientResourcePool pool{4};
+
+    const ResourceHandle first = pool.create(1u, &num_destroyed);
+    const ResourceHandle second = pool.create(2u, &num_destroyed);
+    REQUIRE(num_destroyed == 0);
+
+    pool.reset();
+    REQUIRE(num_destroyed == 2);
+    REQUIRE_FALSE(first.is_alive());
+    REQUIRE_FALSE(second.is_alive());
+
+    const ResourceHandle reused = pool.create(3u, &num_destroyed);
+    REQUIRE(reused.get_index() == first.get_index());
+    REQUIRE(reused != first);
+    REQUIRE(reused.is_alive());
+    REQUIRE(reused->get_value() == 3);
+    REQUIRE_FALSE(first.is_alive());
+}
+
+TEST_CASE("TransientHandlePool can be filled again after a reset", "[RenderCore]")
+{
+    static constexpr uint32_t CAPACITY = 4;
+    TransientResourcePool pool{CAPACITY};
+
+    for (uint32_t frame = 0; frame < 10; ++frame)
+    {
+        pool.reset();
+
+        std::vector<ResourceHandle> handles;
+        for (uint32_t i = 0; i < CAPACITY; ++i)
+            handles.push_back(pool.create(frame + i));
+
+        for (uint32_t i = 0; i < CAPACITY; ++i)
+            REQUIRE(handles[i]->get_value() == frame + i);
+    }
+}
+
+TEST_CASE("TransientHandlePool reset does not affect other pools", "[RenderCore]")
+{
+    TransientResourcePool first_pool{4};
+    TransientResourcePool second_pool{4};
+
+    const ResourceHandle first = first_pool.create(1u);
+    const ResourceHandle second = second_pool.create(2u);
+    REQUIRE(first != second);
+
+    first_pool.reset();
+    REQUIRE_FALSE(first.is_alive());
+    REQUIRE(second.is_alive());
+    REQUIRE(second->get_value() == 2);
+}
+
+TEST_CASE("TransientHandlePool objects keep their address until the reset", "[RenderCore]")
+{
+    static constexpr uint32_t CAPACITY = 1024;
+    TransientResourcePool pool{CAPACITY};
+
+    const ResourceHandle handle = pool.create(1u);
+    const Resource* address = &pool.get(handle);
+
+    for (uint32_t i = 1; i < CAPACITY; ++i)
+        pool.create(i);
+
+    REQUIRE(&pool.get(handle) == address);
+    REQUIRE(handle->get_value() == 1);
+}
+
+TEST_CASE("TransientHandlePool can be used from multiple threads", "[RenderCore]")
+{
+    static constexpr uint32_t NUM_THREADS = 8;
+    static constexpr uint32_t NUM_HANDLES = 500;
+    static constexpr uint32_t NUM_FRAMES = 10;
+
+    TransientResourcePool pool{NUM_THREADS * NUM_HANDLES};
+    std::atomic<uint32_t> num_errors = 0;
+
+    for (uint32_t frame = 0; frame < NUM_FRAMES; ++frame)
+    {
+        pool.reset();
+
+        std::vector<std::thread> threads;
+        for (uint32_t thread_idx = 0; thread_idx < NUM_THREADS; ++thread_idx)
+        {
+            threads.emplace_back([&, thread_idx]() {
+                std::vector<ResourceHandle> handles;
+                for (uint32_t i = 0; i < NUM_HANDLES; ++i)
+                {
+                    handles.push_back(pool.create(thread_idx * NUM_HANDLES + i));
+                    if (handles[i / 2]->get_value() != thread_idx * NUM_HANDLES + i / 2)
+                        num_errors += 1;
+                }
+            });
+        }
+
+        for (std::thread& thread : threads)
+            thread.join();
+    }
+
+    REQUIRE(num_errors == 0);
 }
 
 TEST_CASE("UniqueHandle destroys the object it owns", "[RenderCore]")

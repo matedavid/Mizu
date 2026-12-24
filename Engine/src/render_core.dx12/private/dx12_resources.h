@@ -4,6 +4,7 @@
 #include "render_core/rhi/handle_pool.h"
 
 #include "dx12_acceleration_structure.h"
+#include "dx12_descriptors.h"
 #include "dx12_gpu_heap.h"
 #include "dx12_pipeline.h"
 #include "dx12_sampler_state.h"
@@ -25,6 +26,8 @@ struct Dx12Resources
     HandlePool<Dx12AccelerationStructure, AccelerationStructure> acceleration_structures;
     HandlePool<Dx12Pipeline, Pipeline> pipelines;
     HandlePool<Dx12Swapchain, Swapchain> swapchains;
+    HandlePool<Dx12DescriptorSet, DescriptorSet> descriptors;
+    TransientHandlePool<Dx12DescriptorSet, DescriptorSet> transient_descriptors;
 
     Dx12Resources(RetireQueue& retire_queue)
         : fences(retire_queue)
@@ -34,11 +37,14 @@ struct Dx12Resources
         , acceleration_structures(retire_queue)
         , pipelines(retire_queue)
         , swapchains(retire_queue)
+        , descriptors(retire_queue)
+        , transient_descriptors(Dx12DescriptorManager::MAX_TRANSIENT_DESCRIPTOR_SETS)
     {
     }
 
     ~Dx12Resources()
     {
+        check_leaks(descriptors, "descriptors");
         check_leaks(swapchains, "swapchains");
         check_leaks(pipelines, "pipelines");
         check_leaks(acceleration_structures, "acceleration_structures");
@@ -55,6 +61,7 @@ struct Dx12Resources
     Dx12AccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }
     Dx12Pipeline& get(PipelineHandle handle) { return pipelines.get(handle); }
     Dx12Swapchain& get(SwapchainHandle handle) { return swapchains.get(handle); }
+    Dx12DescriptorSet& get(DescriptorSetHandle handle) { return static_cast<Dx12DescriptorSet&>(*handle.operator->()); }
 
   private:
     template <typename PoolT>

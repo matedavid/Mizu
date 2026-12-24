@@ -1106,6 +1106,7 @@ void VulkanDevice::prepare_frame(uint32_t frame_in_flight_idx)
 {
     VulkanContext.current_frame_in_flight_idx = frame_in_flight_idx;
 
+    m_resources->transient_descriptors.reset();
     VulkanContext.descriptor_manager->reset_transient(frame_in_flight_idx);
 
     for (const std::unique_ptr<VulkanQueue>& queue : m_queues)
@@ -1196,19 +1197,21 @@ PipelineLayoutHandle VulkanDevice::create_pipeline_layout(const PipelineLayoutDe
     return VulkanContext.pipeline_layout_cache->create(desc);
 }
 
-std::shared_ptr<DescriptorSet> VulkanDevice::allocate_descriptor_set(
+DescriptorSetHandle VulkanDevice::allocate_descriptor_set(
     DescriptorSetLayoutHandle layout,
     DescriptorSetAllocationType type,
-    uint32_t variable_count) const
+    uint32_t variable_count)
 {
+    VulkanDescriptorManager& manager = *VulkanContext.descriptor_manager;
+
     switch (type)
     {
     case DescriptorSetAllocationType::Transient:
-        return VulkanContext.descriptor_manager->allocate_transient(layout);
+        return m_resources->transient_descriptors.create(manager.allocate_transient(layout), manager, type);
     case DescriptorSetAllocationType::Persistent:
-        return VulkanContext.descriptor_manager->allocate_persistent(layout);
+        return m_resources->descriptors.create(manager.allocate_persistent(layout), manager, type);
     case DescriptorSetAllocationType::Bindless:
-        return VulkanContext.descriptor_manager->allocate_bindless(layout, variable_count);
+        return m_resources->descriptors.create(manager.allocate_bindless(layout, variable_count), manager, type);
     }
 }
 

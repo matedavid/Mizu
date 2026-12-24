@@ -661,6 +661,7 @@ void Dx12Device::prepare_frame(uint32_t frame_in_flight_idx)
         info.transfer.command_allocators[frame_in_flight_idx]->Reset();
     }
 
+    m_resources->transient_descriptors.reset();
     Dx12Context.descriptor_manager->reset_transient(Dx12Context.current_frame_in_flight_idx);
 
     for (const std::unique_ptr<Dx12Queue>& queue : m_queues)
@@ -749,19 +750,21 @@ PipelineLayoutHandle Dx12Device::create_pipeline_layout(const PipelineLayoutDesc
     return Dx12Context.pipeline_layout_cache->create(desc);
 }
 
-std::shared_ptr<DescriptorSet> Dx12Device::allocate_descriptor_set(
+DescriptorSetHandle Dx12Device::allocate_descriptor_set(
     DescriptorSetLayoutHandle layout,
     DescriptorSetAllocationType type,
-    uint32_t variable_count) const
+    uint32_t variable_count)
 {
+    Dx12DescriptorManager& manager = *Dx12Context.descriptor_manager;
+
     switch (type)
     {
     case DescriptorSetAllocationType::Transient:
-        return Dx12Context.descriptor_manager->allocate_transient(layout);
+        return m_resources->transient_descriptors.create(manager.allocate_transient(layout), manager, type);
     case DescriptorSetAllocationType::Persistent:
-        return Dx12Context.descriptor_manager->allocate_persistent(layout);
+        return m_resources->descriptors.create(manager.allocate_persistent(layout), manager, type);
     case DescriptorSetAllocationType::Bindless:
-        return Dx12Context.descriptor_manager->allocate_bindless(layout, variable_count);
+        return m_resources->descriptors.create(manager.allocate_bindless(layout, variable_count), manager, type);
     }
 }
 

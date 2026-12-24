@@ -1,7 +1,6 @@
 #pragma once
 
 #include <mutex>
-#include <unordered_set>
 #include <vector>
 
 #include "render_core/rhi/descriptors.h"
@@ -44,16 +43,19 @@ struct VulkanDescriptorManagerDescription
 class VulkanDescriptorManager
 {
   public:
+    static constexpr uint32_t MAX_DESCRIPTOR_SETS = 1024;
+
     VulkanDescriptorManager(const VulkanDescriptorManagerDescription& desc);
     ~VulkanDescriptorManager();
 
-    std::shared_ptr<DescriptorSet> allocate_transient(DescriptorSetLayoutHandle layout);
+    VkDescriptorSet allocate_transient(DescriptorSetLayoutHandle layout);
     void reset_transient(uint32_t pool_idx);
 
-    std::shared_ptr<DescriptorSet> allocate_persistent(DescriptorSetLayoutHandle layout);
+    VkDescriptorSet allocate_persistent(DescriptorSetLayoutHandle layout);
     void free_persistent(VkDescriptorSet set);
 
-    std::shared_ptr<DescriptorSet> allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
+    VkDescriptorSet allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
+    void free_bindless(VkDescriptorSet set);
 
   private:
     std::vector<VkDescriptorPool> m_transient_descriptor_pools{};
@@ -65,15 +67,6 @@ class VulkanDescriptorManager
     std::mutex m_transient_mutex{};
     std::mutex m_persistent_mutex{};
     std::mutex m_bindless_mutex{};
-
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-    std::vector<std::unordered_set<VulkanDescriptorSet*>> m_tracked_transient_resources;
-
-    void transient_descriptor_set_created(VulkanDescriptorSet* descriptor_set);
-    void transient_descriptor_set_freed(VulkanDescriptorSet* descriptor_set);
-#endif
-
-    friend class VulkanDescriptorSet;
 };
 
 } // namespace Mizu::Vulkan

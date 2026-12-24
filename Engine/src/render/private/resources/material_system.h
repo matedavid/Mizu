@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "asset/asset_handle.h"
+#include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/resource_view.h"
 
 #include "streaming/texture_streaming_manager.h"
@@ -16,7 +17,6 @@ namespace Mizu
 {
 
 class BufferResource;
-class DescriptorSet;
 class IAssetLoader;
 class ImageResource;
 
@@ -61,7 +61,7 @@ class MaterialSystem
     bool is_drawable(MaterialAssetHandle handle) const;
     std::span<const MaterialUpdate> get_updates() const { return m_pending_updates; }
 
-    std::shared_ptr<DescriptorSet> get_bindless_descriptor_set(uint32_t frame_in_flight_idx) const
+    DescriptorSetHandle get_bindless_descriptor_set(uint32_t frame_in_flight_idx) const
     {
         return m_bindless_texture_descriptor_sets[frame_in_flight_idx];
     }
@@ -97,7 +97,7 @@ class MaterialSystem
     };
 
     // One bindless descriptor set per frame in flight
-    std::vector<std::shared_ptr<DescriptorSet>> m_bindless_texture_descriptor_sets{};
+    std::vector<UniqueHandle<DescriptorSet>> m_bindless_texture_descriptor_sets{};
     // Pending writes per frame in flight, from bindless slot to view. Only the latest view of each slot is kept,
     // because the image of an older one could have been destroyed before its write is applied.
     std::vector<std::unordered_map<uint32_t, ImageResourceView>> m_pending_bindless_writes{};

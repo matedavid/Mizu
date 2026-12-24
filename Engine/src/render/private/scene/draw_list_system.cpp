@@ -296,7 +296,7 @@ void DrawListSystem::dispatch_draw_list(
     command.bind_vertex_buffer(*m_mesh_streaming_pool.get_vertex_buffer());
     command.bind_index_buffer(*m_mesh_streaming_pool.get_index_buffer());
 
-    const std::shared_ptr<DescriptorSet> draw_list_descriptor_set = create_draw_list_descriptor_set(list);
+    const DescriptorSetHandle draw_list_descriptor_set = create_draw_list_descriptor_set(list);
 
     // TODO: By default setting the DrawListSystem resources at set 0, this could be problematic as it's not
     // clear to the user that we're doing this.
@@ -314,15 +314,15 @@ void DrawListSystem::dispatch_draw_list(
             continue;
 
         command.bind_pipeline(bucket.pipeline);
-        command.bind_descriptor_set(*draw_list_descriptor_set, system_set);
+        command.bind_descriptor_set(draw_list_descriptor_set, system_set);
 
         for (uint32_t set = 0; set < MAX_DESCRIPTOR_SET_COUNT; ++set)
         {
-            const std::shared_ptr<DescriptorSet>& descriptor_set = info.bindings.descriptor_sets[set];
-            if (descriptor_set != nullptr)
+            const DescriptorSetHandle descriptor_set = info.bindings.descriptor_sets[set];
+            if (descriptor_set.is_valid())
             {
                 MIZU_ASSERT(set != system_set, "Descriptor set {} is reserved by the draw list system", set);
-                command.bind_descriptor_set(*descriptor_set, set);
+                command.bind_descriptor_set(descriptor_set, set);
             }
         }
 
@@ -811,12 +811,12 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
                 WriteDescriptor::StructuredBufferUav(2, BufferResourceView::create(draw_data_buffer_res)),
             };
 
-            const auto descriptor_set =
+            const DescriptorSetHandle descriptor_set =
                 g_render_device->allocate_descriptor_set(Layout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
             command.bind_pipeline(get_compute_pipeline(DrawListCullAndGenerateCS{}));
-            command.bind_descriptor_set(*descriptor_set, 0);
+            command.bind_descriptor_set(descriptor_set, 0);
 
             const glm::uvec3 group_count = compute_group_count(
                 glm::uvec3{m_gpu_resources.num_drawables, 1, 1},
@@ -958,7 +958,7 @@ void DrawListSystem::gpu_dispatch_bucket(CommandBuffer& command, const DrawBucke
 // Execution
 //
 
-std::shared_ptr<DescriptorSet> DrawListSystem::create_draw_list_descriptor_set(const DrawListEntry& list) const
+DescriptorSetHandle DrawListSystem::create_draw_list_descriptor_set(const DrawListEntry& list) const
 {
     BufferResourceView draw_data_view{};
 
@@ -986,7 +986,7 @@ std::shared_ptr<DescriptorSet> DrawListSystem::create_draw_list_descriptor_set(c
         WriteDescriptor::StructuredBufferSrv(1, draw_data_view),
     };
 
-    const auto descriptor_set = g_render_device->allocate_descriptor_set(
+    const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
         DrawListsSystemLayout::get_layout(), DescriptorSetAllocationType::Transient);
     descriptor_set->update(writes);
 

@@ -226,7 +226,7 @@ class DrawListSystem
     void gpu_dispatch_bucket(CommandBuffer& command, const DrawBucket& bucket) const;
 
     // Execution
-    std::shared_ptr<DescriptorSet> create_draw_list_descriptor_set(const DrawListEntry& list) const;
+    DescriptorSetHandle create_draw_list_descriptor_set(const DrawListEntry& list) const;
     void resolve_pipelines();
 };
 

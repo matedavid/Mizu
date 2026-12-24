@@ -55,11 +55,11 @@ class PlasmaRenderTest : public RenderTest
                     WriteDescriptor::TextureUav(0, ImageResourceView::create(resources.get_image(data.output_texture))),
                 };
 
-                const auto transient_descriptor_set = g_render_device->allocate_descriptor_set(
+                const DescriptorSetHandle transient_descriptor_set = g_render_device->allocate_descriptor_set(
                     ComputeLayout::get_layout(), DescriptorSetAllocationType::Transient);
                 transient_descriptor_set->update(descriptor_set_writes);
 
-                command.bind_descriptor_set(*transient_descriptor_set, 0);
+                command.bind_descriptor_set(transient_descriptor_set, 0);
 
                 struct ComputeShaderConstant
                 {
@@ -137,11 +137,11 @@ class PlasmaRenderTest : public RenderTest
                         WriteDescriptor::SamplerState(0, get_sampler_state({})),
                     };
 
-                    const auto transient_descriptor_set = g_render_device->allocate_descriptor_set(
+                    const DescriptorSetHandle transient_descriptor_set = g_render_device->allocate_descriptor_set(
                         TextureLayout::get_layout(), DescriptorSetAllocationType::Transient);
                     transient_descriptor_set->update(writes);
 
-                    command.bind_descriptor_set(*transient_descriptor_set, 0);
+                    command.bind_descriptor_set(transient_descriptor_set, 0);
 
                     FullscreenHelpers::draw_fullscreen_triangle(command);
                 }

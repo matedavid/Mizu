@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <memory>
 #include <optional>
 
 #include "asset/asset_handle.h"
@@ -48,9 +47,9 @@ struct DrawFilter
 
 struct DrawListRasterBindings
 {
-    std::array<std::shared_ptr<DescriptorSet>, MAX_DESCRIPTOR_SET_COUNT> descriptor_sets{};
+    std::array<DescriptorSetHandle, MAX_DESCRIPTOR_SET_COUNT> descriptor_sets{};
 
-    DrawListRasterBindings& add(uint32_t set, std::shared_ptr<DescriptorSet> descriptor_set)
+    DrawListRasterBindings& add(uint32_t set, DescriptorSetHandle descriptor_set)
     {
         MIZU_ASSERT(
             set < MAX_DESCRIPTOR_SET_COUNT,
@@ -58,13 +57,13 @@ struct DrawListRasterBindings
             set,
             MAX_DESCRIPTOR_SET_COUNT);
 
-        if (descriptor_sets[set] != nullptr)
+        if (descriptor_sets[set].is_valid())
         {
             MIZU_ASSERT(false, "Already added descriptor set at set {}", set);
             return *this;
         }
 
-        descriptor_sets[set] = std::move(descriptor_set);
+        descriptor_sets[set] = descriptor_set;
         return *this;
     }
 };

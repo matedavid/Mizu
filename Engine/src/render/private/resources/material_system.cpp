@@ -63,7 +63,7 @@ MaterialSystem::MaterialSystem(
 
     for (uint32_t i = 0; i < m_frames_in_flight; ++i)
     {
-        m_bindless_texture_descriptor_sets.push_back(g_render_device->allocate_descriptor_set(
+        m_bindless_texture_descriptor_sets.emplace_back(g_render_device->allocate_descriptor_set(
             bindless_texture_layout_handle, DescriptorSetAllocationType::Bindless, NUM_BINDLESS_TEXTURES));
     }
 
@@ -89,7 +89,7 @@ MaterialSystem::MaterialSystem(
     const std::vector<WriteDescriptor> default_writes(
         NUM_BINDLESS_TEXTURES, WriteDescriptor::TextureSrv(0, m_default_texture_view));
 
-    for (const std::shared_ptr<DescriptorSet>& descriptor_set : m_bindless_texture_descriptor_sets)
+    for (const DescriptorSetHandle descriptor_set : m_bindless_texture_descriptor_sets)
     {
         descriptor_set->update(default_writes, 0);
     }
@@ -379,13 +379,13 @@ void MaterialSystem::queue_bindless_write(uint32_t bindless_slot, const ImageRes
 
 void MaterialSystem::apply_pending_bindless_writes(uint32_t frame_in_flight_idx)
 {
-    DescriptorSet& descriptor_set = *m_bindless_texture_descriptor_sets[frame_in_flight_idx];
+    const DescriptorSetHandle descriptor_set = m_bindless_texture_descriptor_sets[frame_in_flight_idx];
 
     std::unordered_map<uint32_t, ImageResourceView>& pending_writes = m_pending_bindless_writes[frame_in_flight_idx];
     for (const auto& [bindless_slot, view] : pending_writes)
     {
         const std::array writes = {WriteDescriptor::TextureSrv(0, view)};
-        descriptor_set.update(writes, bindless_slot);
+        descriptor_set->update(writes, bindless_slot);
     }
 
     pending_writes.clear();

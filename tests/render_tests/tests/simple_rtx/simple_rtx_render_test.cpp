@@ -189,7 +189,7 @@ class SimpleRtxRenderTest : public RenderTest
                         0, AccelerationStructureView::create(resources.get_acceleration_structure(data.scene_tlas))),
                 };
 
-                const auto descriptor_set_0 = g_render_device->allocate_descriptor_set(
+                const DescriptorSetHandle descriptor_set_0 = g_render_device->allocate_descriptor_set(
                     TraceRaysLayout0::get_layout(), DescriptorSetAllocationType::Transient);
                 descriptor_set_0->update(writes_0);
 
@@ -210,12 +210,12 @@ class SimpleRtxRenderTest : public RenderTest
                         2, BufferResourceView::create(resources.get_buffer(data.point_lights))),
                 };
 
-                const auto descriptor_set_1 = g_render_device->allocate_descriptor_set(
+                const DescriptorSetHandle descriptor_set_1 = g_render_device->allocate_descriptor_set(
                     TraceRaysLayout1::get_layout(), DescriptorSetAllocationType::Transient);
                 descriptor_set_1->update(writes_1);
 
-                command.bind_descriptor_set(*descriptor_set_0, 0);
-                command.bind_descriptor_set(*descriptor_set_1, 1);
+                command.bind_descriptor_set(descriptor_set_0, 0);
+                command.bind_descriptor_set(descriptor_set_1, 1);
 
                 command.trace_rays({width, height, 1});
             });

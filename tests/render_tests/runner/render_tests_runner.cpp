@@ -118,6 +118,8 @@ void RenderTestsRunner::run_tests()
         render_graph.reset();
         builder.reset();
 
+        g_render_device->prepare_frame(0);
+
         if (m_info.execution_type == ExecutionType::CompareImages
             && !std::filesystem::exists(get_reference_image_path(*render_test)))
         {
@@ -372,11 +374,11 @@ void RenderTestsRunner::add_texture_compare_pass(
                 WriteDescriptor::StructuredBufferUav(0, BufferResourceView::create(comparison_result_buffer)),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 ComparePassLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
-            command.bind_descriptor_set(*descriptor_set, 0);
+            command.bind_descriptor_set(descriptor_set, 0);
 
             const glm::uvec3 group_count = compute_group_count({TEST_WIDTH, TEST_HEIGHT, 1}, {8, 8, 1});
             command.dispatch(group_count);

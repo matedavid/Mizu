@@ -68,12 +68,11 @@ D3D12_GPU_DESCRIPTOR_HANDLE Dx12DescriptorHeap::get_gpu_descriptor_handle(uint32
 //
 
 Dx12DescriptorSet::Dx12DescriptorSet(
-    Dx12DescriptorAllocation resource_allocation,
-    Dx12DescriptorAllocation sampler_allocation,
+    const Dx12DescriptorSetAllocation& allocation,
     Dx12DescriptorManager& manager,
     DescriptorSetAllocationType type)
-    : m_resource_allocation(resource_allocation)
-    , m_sampler_allocation(sampler_allocation)
+    : m_resource_allocation(allocation.resource)
+    , m_sampler_allocation(allocation.sampler)
     , m_manager(manager)
     , m_type(type)
 {
@@ -84,18 +83,12 @@ Dx12DescriptorSet::~Dx12DescriptorSet()
     switch (m_type)
     {
     case DescriptorSetAllocationType::Transient:
-#if MIZU_DX12_VALIDATIONS_ENABLED
-        m_manager.transient_descriptor_set_freed(this);
-#endif
         break;
     case DescriptorSetAllocationType::Persistent:
-        Dx12Context.device->retire([&manager = m_manager,
-                                    resource = m_resource_allocation,
-                                    sampler = m_sampler_allocation]() { manager.free_persistent(resource, sampler); });
+        m_manager.free_persistent(m_resource_allocation, m_sampler_allocation);
         break;
     case DescriptorSetAllocationType::Bindless:
-        Dx12Context.device->retire(
-            [&manager = m_manager, resource = m_resource_allocation]() { manager.free_bindless(resource); });
+        m_manager.free_bindless(m_resource_allocation);
         break;
     }
 }
@@ -358,6 +351,9 @@ Dx12FreeListDescriptorManager::Dx12FreeListDescriptorManager(uint32_t offset, ui
 
 uint32_t Dx12FreeListDescriptorManager::allocate(uint32_t count)
 {
+    if (count == 0)
+        return 0;
+
     std::lock_guard lock(m_mutex);
 
     for (size_t i = 0; i < m_free_ranges.size(); ++i)
@@ -530,13 +526,6 @@ Dx12DescriptorManager::Dx12DescriptorManager(const Dx12DescriptorManagerDescript
         num_transient_cpu_visible_descriptors, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE);
     m_resource_cpu_visible_transient_manager = std::make_unique<Dx12TransientDescriptorManager>(
         0, num_transient_cpu_visible_descriptors, desc.num_transient_pools);
-
-#if MIZU_DX12_VALIDATIONS_ENABLED
-    for (uint32_t i = 0; i < desc.num_transient_pools; ++i)
-    {
-        m_tracked_transient_resources.emplace_back();
-    }
-#endif
 }
 
 void Dx12DescriptorManager::set_descriptor_heaps(ID3D12GraphicsCommandList7* command_list) const
@@ -549,7 +538,7 @@ void Dx12DescriptorManager::set_descriptor_heaps(ID3D12GraphicsCommandList7* com
     command_list->SetDescriptorHeaps(static_cast<uint32_t>(heaps.size()), heaps.data());
 }
 
-std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
+Dx12DescriptorSetAllocation Dx12DescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
 {
     uint32_t resource_count = 0, sampler_count = 0;
     get_num_descriptors(layout, resource_count, sampler_count);
@@ -569,40 +558,16 @@ std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_transient(Des
         .descriptor_heap = m_sampler_descriptor_heap.get(),
     };
 
-    const auto dx12_descriptor_set = std::make_shared<Dx12DescriptorSet>(
-        resource_allocation, sampler_allocation, *this, DescriptorSetAllocationType::Transient);
-
-#if MIZU_DX12_VALIDATIONS_ENABLED
-    transient_descriptor_set_created(dx12_descriptor_set.get());
-#endif
-
-    return dx12_descriptor_set;
+    return Dx12DescriptorSetAllocation{.resource = resource_allocation, .sampler = sampler_allocation};
 }
 
 void Dx12DescriptorManager::reset_transient(uint32_t pool_idx)
 {
-#if MIZU_DX12_VALIDATIONS_ENABLED
-    if (!m_tracked_transient_resources[pool_idx].empty())
-    {
-        for (const Dx12DescriptorSet* ds : m_tracked_transient_resources[pool_idx])
-        {
-            MIZU_LOG_WARNING(
-                "Still living DescriptorSet reference with address '{}' when trying to reset the transient "
-                "descriptors, this could cause problems if the DescriptorSet is bound after this call.",
-                reinterpret_cast<uintptr_t>(ds));
-        }
-
-        m_tracked_transient_resources[pool_idx].clear();
-    }
-#endif
-
     MIZU_ASSERT(
         pool_idx < m_resource_transient_manager->get_num_pools(),
         "Invalid pool idx {} when number of requested transient pools is {}",
         pool_idx,
         m_resource_transient_manager->get_num_pools());
-
-    m_current_transient_pool_idx = pool_idx;
 
     m_resource_transient_manager->reset(pool_idx);
     m_sampler_transient_manager->reset(pool_idx);
@@ -610,7 +575,7 @@ void Dx12DescriptorManager::reset_transient(uint32_t pool_idx)
     m_resource_cpu_visible_transient_manager->reset(pool_idx);
 }
 
-std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
+Dx12DescriptorSetAllocation Dx12DescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
 {
     uint32_t resource_count = 0, sampler_count = 0;
     get_num_descriptors(layout, resource_count, sampler_count);
@@ -630,15 +595,17 @@ std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_persistent(De
         .descriptor_heap = m_sampler_descriptor_heap.get(),
     };
 
-    return std::make_shared<Dx12DescriptorSet>(
-        resource_allocation, sampler_allocation, *this, DescriptorSetAllocationType::Persistent);
+    return Dx12DescriptorSetAllocation{.resource = resource_allocation, .sampler = sampler_allocation};
 }
 
 void Dx12DescriptorManager::free_persistent(
     const Dx12DescriptorAllocation& resource_allocation,
     const Dx12DescriptorAllocation& sampler_allocation)
 {
-    m_resource_persistent_manager->free(resource_allocation.offset, resource_allocation.count);
+    if (resource_allocation.count > 0)
+    {
+        m_resource_persistent_manager->free(resource_allocation.offset, resource_allocation.count);
+    }
 
     if (sampler_allocation.count > 0)
     {
@@ -646,7 +613,7 @@ void Dx12DescriptorManager::free_persistent(
     }
 }
 
-std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_bindless(
+Dx12DescriptorSetAllocation Dx12DescriptorManager::allocate_bindless(
     DescriptorSetLayoutHandle layout,
     uint32_t variable_count)
 {
@@ -682,8 +649,7 @@ std::shared_ptr<Dx12DescriptorSet> Dx12DescriptorManager::allocate_bindless(
         .descriptor_heap = m_resource_descriptor_heap.get(),
     };
 
-    return std::make_shared<Dx12DescriptorSet>(
-        resource_allocation, Dx12DescriptorAllocation{}, *this, DescriptorSetAllocationType::Bindless);
+    return Dx12DescriptorSetAllocation{.resource = resource_allocation, .sampler = {}};
 }
 
 void Dx12DescriptorManager::free_bindless(const Dx12DescriptorAllocation& resource_allocation)
@@ -730,25 +696,5 @@ void Dx12DescriptorManager::get_num_descriptors(
     resource_count = num_resources;
     sampler_count = num_samplers;
 }
-
-#if MIZU_DX12_VALIDATIONS_ENABLED
-
-void Dx12DescriptorManager::transient_descriptor_set_created(Dx12DescriptorSet* descriptor_set)
-{
-    m_tracked_transient_resources[m_current_transient_pool_idx].insert(descriptor_set);
-}
-
-void Dx12DescriptorManager::transient_descriptor_set_freed(Dx12DescriptorSet* descriptor_set)
-{
-    MIZU_ASSERT(
-        m_tracked_transient_resources[m_current_transient_pool_idx].contains(descriptor_set),
-        "Trying to free descriptor set that is not tracked with address '{}' and current transient pool '{}'",
-        reinterpret_cast<uintptr_t>(descriptor_set),
-        m_current_transient_pool_idx);
-
-    m_tracked_transient_resources[m_current_transient_pool_idx].erase(descriptor_set);
-}
-
-#endif
 
 } // namespace Mizu::Dx12

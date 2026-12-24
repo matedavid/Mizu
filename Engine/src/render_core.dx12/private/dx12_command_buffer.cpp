@@ -72,13 +72,13 @@ void Dx12CommandBuffer::end()
     DX12_CHECK(m_command_list->Close());
 }
 
-void Dx12CommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set)
+void Dx12CommandBuffer::bind_descriptor_set(DescriptorSetHandle descriptor_set, uint32_t set)
 {
     MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't bind resource group because no pipeline has been bound");
 
     const Dx12Pipeline& native_pipeline = Dx12Context.device->get_resources().get(m_bound_pipeline);
     const Dx12RootSignatureInfo& root_signature_info = native_pipeline.get_root_signature_info();
-    const Dx12DescriptorSet& native_descriptor_set = static_cast<const Dx12DescriptorSet&>(descriptor_set);
+    const Dx12DescriptorSet& native_descriptor_set = Dx12Context.device->get_resources().get(descriptor_set);
 
     MIZU_ASSERT(set < MAX_DESCRIPTOR_SET_COUNT, "Descriptor set index {} exceeds MAX_DESCRIPTOR_SET_COUNT", set);
 

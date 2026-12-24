@@ -15,6 +15,7 @@
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
 #include "render_core/rhi/acceleration_structure.h"
+#include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/resource_view.h"
 
@@ -23,7 +24,6 @@ namespace Mizu
 
 // Forward declarations
 class BufferResource;
-class DescriptorSet;
 class ImageResource;
 enum class BufferResourceState;
 enum class ImageResourceState;
@@ -218,7 +218,7 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void begin() = 0;
     virtual void end() = 0;
 
-    virtual void bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set) = 0;
+    virtual void bind_descriptor_set(DescriptorSetHandle descriptor_set, uint32_t set) = 0;
     virtual void push_constant(uint32_t size, const void* data) const = 0;
 
     template <typename T>

@@ -68,7 +68,7 @@ void add_depth_prepass(RenderGraphBuilder& builder, RenderGraphBlackboard& black
                 WriteDescriptor::ConstantBuffer(0, view_data.camera_allocation.view),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 DepthPrePass_Layout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 

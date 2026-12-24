@@ -10,6 +10,7 @@
 #include "base/utils/hash.h"
 
 #include "render_core/definitions/shader_types.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/resource_view.h"
 #include "render_core/rhi/sampler_state.h"
 #include "render_core/rhi/shader.h"
@@ -137,7 +138,6 @@ enum class DescriptorSetAllocationType
 };
 
 constexpr uint32_t BINDLESS_DESCRIPTOR_COUNT = std::numeric_limits<uint32_t>::max();
-
 constexpr size_t INVALID_DESCRIPTOR_HANDLE = std::numeric_limits<size_t>::max();
 
 struct DescriptorSetLayoutHandle
@@ -247,6 +247,8 @@ class DescriptorSet
 
     virtual void update(std::span<const WriteDescriptor> writes, uint32_t array_offset = 0) = 0;
 };
+
+using DescriptorSetHandle = Handle<DescriptorSet>;
 
 } // namespace Mizu
 

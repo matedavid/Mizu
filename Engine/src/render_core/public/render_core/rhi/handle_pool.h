@@ -9,6 +9,7 @@
 #include <new>
 #include <queue>
 #include <utility>
+#include <vector>
 
 #include "base/debug/assert.h"
 
@@ -243,6 +244,92 @@ class HandlePool : public IHandlePool<T>
     }
 
     static Stored* get_object(Slot& slot) { return std::launder(reinterpret_cast<Stored*>(slot.memory)); }
+};
+
+template <typename Stored, typename T = Stored>
+class TransientHandlePool : public IHandlePool<T>
+{
+  public:
+    using HandleT = Handle<T>;
+
+    TransientHandlePool(uint32_t capacity)
+    {
+        MIZU_ASSERT(capacity <= HandleT::MAX_INDEX + 1, "Capacity {} is higher than the maximum index", capacity);
+        m_objects.reserve(capacity);
+    }
+
+    TransientHandlePool(const TransientHandlePool&) = delete;
+    TransientHandlePool& operator=(const TransientHandlePool&) = delete;
+
+    template <typename... Args>
+    HandleT create(Args&&... args)
+    {
+        std::lock_guard lock{m_mutex};
+
+        MIZU_VERIFY(
+            m_objects.size() < m_objects.capacity(),
+            "TransientHandlePool is full, it has reached the limit of {} objects",
+            m_objects.capacity());
+
+        const uint32_t index = static_cast<uint32_t>(m_objects.size());
+        m_objects.emplace_back(std::forward<Args>(args)...);
+
+        return HandleT::create(*this, index, m_generation.load(std::memory_order_relaxed));
+    }
+
+    void reset()
+    {
+        std::lock_guard lock{m_mutex};
+
+        m_objects.clear();
+        m_generation.fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    void destroy(HandleT /*handle*/) override
+    {
+        MIZU_UNREACHABLE("Transient handles can't be destroyed, they are invalidated when the pool is reset");
+    }
+
+    void destroy_immediate(HandleT /*handle*/) override
+    {
+        MIZU_UNREACHABLE("Transient handles can't be destroyed, they are invalidated when the pool is reset");
+    }
+
+    Stored& get(HandleT handle) override
+    {
+        validate_access(handle);
+        return m_objects.data()[handle.get_index()];
+    }
+
+    const Stored& get(HandleT handle) const override
+    {
+        validate_access(handle);
+        return m_objects.data()[handle.get_index()];
+    }
+
+    bool is_alive(HandleT handle) const override
+    {
+        return handle.get_generation() == m_generation.load(std::memory_order_acquire);
+    }
+
+    void set_managed(HandleT /*handle*/, bool /*managed*/) override
+    {
+        MIZU_UNREACHABLE("Transient handles can't be owned by a UniqueHandle");
+    }
+
+  private:
+    std::mutex m_mutex{};
+    std::vector<Stored> m_objects{};
+    std::atomic<uint64_t> m_generation = 1;
+
+    void validate_access(HandleT handle) const
+    {
+        MIZU_ASSERT(
+            is_alive(handle),
+            "Trying to use an invalid or stale transient handle (index: {}, generation: {})",
+            handle.get_index(),
+            handle.get_generation());
+    }
 };
 
 } // namespace Mizu

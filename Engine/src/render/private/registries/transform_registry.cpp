@@ -109,14 +109,14 @@ void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, 
                 WriteDescriptor::StructuredBufferUav(0, BufferResourceView::create(transform_buffer)),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 TransformPublishLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
             const auto pipeline = get_compute_pipeline(PublishTransformsShaderCS{});
             command.bind_pipeline(pipeline);
 
-            command.bind_descriptor_set(*descriptor_set, 0);
+            command.bind_descriptor_set(descriptor_set, 0);
             command.push_constant<PushConstant>({
                 .update_count = pending_updates,
             });

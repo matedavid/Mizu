@@ -237,7 +237,7 @@ void add_cascaded_shadow_pass(RenderGraphBuilder& builder, RenderGraphBlackboard
                 WriteDescriptor::ConstantBuffer(0, data.shadow_mapping_info.view),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 CascadedShadowMappingPassLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 

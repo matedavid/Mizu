@@ -1,7 +1,7 @@
 #pragma once
 
 #include <mutex>
-#include <unordered_set>
+#include <vector>
 
 #include "render_core/rhi/descriptors.h"
 
@@ -38,12 +38,17 @@ struct Dx12DescriptorAllocation
     Dx12DescriptorHeap* descriptor_heap;
 };
 
+struct Dx12DescriptorSetAllocation
+{
+    Dx12DescriptorAllocation resource;
+    Dx12DescriptorAllocation sampler;
+};
+
 class Dx12DescriptorSet : public DescriptorSet
 {
   public:
     Dx12DescriptorSet(
-        Dx12DescriptorAllocation resource_allocation,
-        Dx12DescriptorAllocation sampler_allocation,
+        const Dx12DescriptorSetAllocation& allocation,
         Dx12DescriptorManager& manager,
         DescriptorSetAllocationType type);
     ~Dx12DescriptorSet() override;
@@ -139,20 +144,22 @@ struct Dx12DescriptorManagerDescription
 class Dx12DescriptorManager
 {
   public:
+    static constexpr uint32_t MAX_TRANSIENT_DESCRIPTOR_SETS = 1024;
+
     Dx12DescriptorManager(const Dx12DescriptorManagerDescription& desc);
     ~Dx12DescriptorManager() = default;
 
     void set_descriptor_heaps(ID3D12GraphicsCommandList7* command_list) const;
 
-    std::shared_ptr<Dx12DescriptorSet> allocate_transient(DescriptorSetLayoutHandle layout);
+    Dx12DescriptorSetAllocation allocate_transient(DescriptorSetLayoutHandle layout);
     void reset_transient(uint32_t pool_idx);
 
-    std::shared_ptr<Dx12DescriptorSet> allocate_persistent(DescriptorSetLayoutHandle layout);
+    Dx12DescriptorSetAllocation allocate_persistent(DescriptorSetLayoutHandle layout);
     void free_persistent(
         const Dx12DescriptorAllocation& resource_allocation,
         const Dx12DescriptorAllocation& sampler_allocation);
 
-    std::shared_ptr<Dx12DescriptorSet> allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
+    Dx12DescriptorSetAllocation allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count);
     void free_bindless(const Dx12DescriptorAllocation& resource_allocation);
 
     D3D12_CPU_DESCRIPTOR_HANDLE allocate_transient_cpu();
@@ -174,18 +181,7 @@ class Dx12DescriptorManager
     std::unique_ptr<Dx12DescriptorHeap> m_resource_cpu_visible_descriptor_heap = nullptr;
     std::unique_ptr<Dx12TransientDescriptorManager> m_resource_cpu_visible_transient_manager = nullptr;
 
-    uint32_t m_current_transient_pool_idx = 0;
-
     void get_num_descriptors(DescriptorSetLayoutHandle layout, uint32_t& resource_count, uint32_t& sampler_count) const;
-
-#if MIZU_DX12_VALIDATIONS_ENABLED
-    std::vector<std::unordered_set<Dx12DescriptorSet*>> m_tracked_transient_resources;
-
-    void transient_descriptor_set_created(Dx12DescriptorSet* descriptor_set);
-    void transient_descriptor_set_freed(Dx12DescriptorSet* descriptor_set);
-#endif
-
-    friend class Dx12DescriptorSet;
 };
 
 } // namespace Mizu::Dx12

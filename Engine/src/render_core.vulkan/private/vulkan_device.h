@@ -87,10 +87,10 @@ class VulkanDevice : public Device
     DescriptorSetLayoutHandle create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const override;
     PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const override;
 
-    std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+    DescriptorSetHandle allocate_descriptor_set(
         DescriptorSetLayoutHandle layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const override;
+        uint32_t variable_count = 0) override;
 
     FenceHandle create_fence(uint64_t initial_value = 0) override;
 

@@ -90,10 +90,10 @@ std::shared_ptr<ImageResource> Device::create_image(const ImageDescription& desc
     return get_default_allocator().create_image(desc, domain);
 }
 
-std::shared_ptr<DescriptorSet> Device::allocate_descriptor_set(
+DescriptorSetHandle Device::allocate_descriptor_set(
     std::span<const DescriptorItem> layout,
     DescriptorSetAllocationType type,
-    uint32_t variable_count) const
+    uint32_t variable_count)
 {
     DescriptorSetLayoutDescription layout_desc{};
     layout_desc.layout = layout;

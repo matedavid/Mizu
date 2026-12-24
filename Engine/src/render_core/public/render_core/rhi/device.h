@@ -19,6 +19,7 @@
 #include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
+#include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/queue.h"
 #include "render_core/rhi/retire_queue.h"
 #include "render_core/rhi/sampler_state.h"
@@ -31,12 +32,8 @@ namespace Mizu
 
 // Forward declarations
 class GpuAllocator;
-class Pipeline;
 struct BufferDescription;
-struct ComputePipelineDescription;
-struct GraphicsPipelineDescription;
 struct ImageDescription;
-struct RayTracingPipelineDescription;
 
 enum class GraphicsApi
 {
@@ -182,14 +179,14 @@ class MIZU_RENDER_CORE_API Device
         const DescriptorSetLayoutDescription& desc) const = 0;
     virtual PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const = 0;
 
-    std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+    DescriptorSetHandle allocate_descriptor_set(
         std::span<const DescriptorItem> layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const;
-    virtual std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+        uint32_t variable_count = 0);
+    virtual DescriptorSetHandle allocate_descriptor_set(
         DescriptorSetLayoutHandle layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const = 0;
+        uint32_t variable_count = 0) = 0;
 
     virtual FenceHandle create_fence(uint64_t initial_value = 0) = 0;
 
