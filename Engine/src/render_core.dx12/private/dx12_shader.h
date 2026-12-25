@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
 #include "render_core/definitions/shader_types.h"
@@ -15,7 +14,7 @@ class Dx12Shader : public Shader
 {
   public:
     Dx12Shader(ShaderDescription desc);
-    ~Dx12Shader() override;
+    ~Dx12Shader() override = default;
 
     D3D12_SHADER_BYTECODE get_shader_bytecode() const { return m_shader_bytecode; }
 

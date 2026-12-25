@@ -15,11 +15,6 @@ Dx12Shader::Dx12Shader(ShaderDescription desc) : m_description(std::move(desc))
     m_shader_bytecode.BytecodeLength = m_source_code.size();
 }
 
-Dx12Shader::~Dx12Shader()
-{
-    // Destructor here to destruct m_reflection correctly
-}
-
 D3D12_SHADER_VISIBILITY Dx12Shader::get_dx12_shader_stage_bits(ShaderType stage)
 {
     switch (stage)

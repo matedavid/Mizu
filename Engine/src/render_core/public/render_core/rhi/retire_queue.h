@@ -16,7 +16,7 @@
 namespace Mizu
 {
 
-inline constexpr size_t RETIRE_FUNCTION_MEMORY_BYTES = 48;
+inline constexpr size_t RETIRE_FUNCTION_MEMORY_BYTES = 16;
 using RetireFunction = inplace_function<RETIRE_FUNCTION_MEMORY_BYTES>;
 
 class MIZU_RENDER_CORE_API RetireQueue

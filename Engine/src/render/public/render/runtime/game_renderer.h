@@ -21,7 +21,6 @@ namespace Mizu
 
 // Forward declarations
 class AssetLoadScheduler;
-class CommandBuffer;
 class FrameLinearAllocator;
 class GpuPageAllocator;
 class MaterialSystem;

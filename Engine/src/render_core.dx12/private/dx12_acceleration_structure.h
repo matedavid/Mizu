@@ -2,7 +2,6 @@
 
 #include "render_core/rhi/acceleration_structure.h"
 
-#include "dx12_buffer_resource.h"
 #include "dx12_core.h"
 
 namespace Mizu::Dx12
@@ -12,7 +11,7 @@ class Dx12AccelerationStructure : public AccelerationStructure
 {
   public:
     Dx12AccelerationStructure(AccelerationStructureDescription desc);
-    ~Dx12AccelerationStructure() override;
+    ~Dx12AccelerationStructure() override = default;
 
     AccelerationStructureBuildSizes get_build_sizes() const override { return m_build_sizes; }
     AccelerationStructureType get_type() const override { return m_type; }

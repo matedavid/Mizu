@@ -532,9 +532,6 @@ void GameRenderer::shutdown_renderer()
         m_render_graphs[i].reset();
     }
 
-    m_frame_completion.clear();
-    m_rendering_done = SyncPoint{};
-
     m_frame_linear_allocator.reset();
     m_render_graph_resource_registry.reset();
     m_render_graph_transient_memory.reset();

@@ -1210,31 +1210,30 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
                 switch (resource_desc.type)
                 {
                 case RenderGraphResourceType::Buffer: {
-                    const auto& buffer = buffer_resources_map.at(resource_desc.resource);
+                    const BufferHandle buffer = buffer_resources_map.at(resource_desc.resource);
                     pass_resources.add_resource(resource_desc.resource, buffer, access.usage);
 
-                    const BufferHandle buffer_resource = pass_resources.get_buffer(resource_desc.resource);
                     const std::optional<BufferTransitionCmd> acquire_cmd =
-                        get_buffer_acquire_transition(batch, buffer_resource, access, batches, pass_to_batch);
+                        get_buffer_acquire_transition(batch, buffer, access, batches, pass_to_batch);
 
                     push_transition(acquire_transition_batch, acquire_cmd);
 
                     break;
                 }
                 case RenderGraphResourceType::Texture: {
-                    const auto& image = image_resources_map.at(resource_desc.resource);
+                    const ImageHandle image = image_resources_map.at(resource_desc.resource);
                     pass_resources.add_resource(resource_desc.resource, image, access.usage);
 
-                    const ImageHandle image_resource = pass_resources.get_image(resource_desc.resource);
                     const std::optional<ImageTransitionCmd> acquire_cmd =
-                        get_image_acquire_transition(batch, image_resource, access, batches, pass_to_batch);
+                        get_image_acquire_transition(batch, image, access, batches, pass_to_batch);
 
                     push_transition(acquire_transition_batch, acquire_cmd);
 
                     break;
                 }
                 case RenderGraphResourceType::AccelerationStructure: {
-                    const auto& accel_struct = acceleration_structure_resources_map.at(resource_desc.resource);
+                    const AccelerationStructureHandle accel_struct =
+                        acceleration_structure_resources_map.at(resource_desc.resource);
                     pass_resources.add_resource(resource_desc.resource, accel_struct, access.usage);
 
                     // TODO: Investigate if transitions are needed for Acceleration Structures

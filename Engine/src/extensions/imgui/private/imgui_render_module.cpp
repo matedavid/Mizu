@@ -4,7 +4,6 @@
 #include <array>
 #include <cstring>
 #include <imgui.h>
-#include <memory>
 #include <optional>
 #include <stack>
 #include <unordered_map>
@@ -111,7 +110,6 @@ class TexturePool
         {
             if (--it->frames == 0)
             {
-                it->resource.reset();
                 m_available_bindless_slots.push(it->bindless_slot);
                 it = m_pending_releases.erase(it);
             }

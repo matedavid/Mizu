@@ -80,12 +80,6 @@ enum class ResourceViewType
     RenderTargetView,
 };
 
-struct ResourceView
-{
-    ResourceViewType view_type{};
-    void* internal = nullptr;
-};
-
 struct BufferResourceView
 {
     BufferHandle buffer{};
@@ -138,12 +132,3 @@ struct AccelerationStructureView
 };
 
 } // namespace Mizu
-
-template <>
-struct std::hash<Mizu::ResourceView>
-{
-    size_t operator()(const Mizu::ResourceView& view) const
-    {
-        return Mizu::hash_compute(view.internal, view.view_type);
-    }
-};

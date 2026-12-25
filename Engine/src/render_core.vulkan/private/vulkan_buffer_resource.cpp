@@ -50,8 +50,6 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, Sparse
 
     buffer_create_info.flags |= VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
 
-    m_sparse = true;
-
     VK_CHECK(vkCreateBuffer(VulkanContext.device->handle(), &buffer_create_info, nullptr, &m_handle));
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_BUFFER, m_description.name);
 

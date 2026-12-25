@@ -1,7 +1,6 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include <memory>
 
 #include "mizu_render_core_module.h"
 

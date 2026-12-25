@@ -129,6 +129,8 @@ VulkanImageResourceView VulkanImageResource::get_or_create_resource_view(
 
     const ResourceViewKey key{.description = desc, .type = type};
 
+    const std::lock_guard lock(m_resource_views_mutex);
+
     const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())
         return it->second;

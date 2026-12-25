@@ -103,20 +103,6 @@ class HandlePool : public IHandlePool<T>
         return m_num_live;
     }
 
-    template <typename Func>
-    void for_each_live(Func&& func)
-    {
-        for (uint32_t index = 0; index < m_num_slots; ++index)
-        {
-            Slot& slot = get_slot(index);
-            if (!slot.is_live)
-                continue;
-
-            const Stored& object = *get_object(slot);
-            func(HandleT::create(*this, index, slot.generation.load(std::memory_order_relaxed)), object);
-        }
-    }
-
   private:
     struct Slot
     {

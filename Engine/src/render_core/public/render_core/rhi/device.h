@@ -5,7 +5,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <variant>
 
 #include "base/debug/assert.h"
@@ -30,10 +29,6 @@
 
 namespace Mizu
 {
-
-// Forward declarations
-struct BufferDescription;
-struct ImageDescription;
 
 enum class GraphicsApi
 {
@@ -122,7 +117,6 @@ struct DeviceProperties
 class MIZU_RENDER_CORE_API Device
 {
   public:
-    Device();
     virtual ~Device();
 
     static Device* create(const DeviceCreationDescription& desc);
@@ -135,12 +129,6 @@ class MIZU_RENDER_CORE_API Device
 
     virtual void prepare_frame(uint32_t frame_in_flight_idx) = 0;
     virtual void wait_idle() const = 0;
-
-    template <typename Func>
-    void retire(Func&& func)
-    {
-        m_retire_queue.push(RetireFunction::create(std::forward<Func>(func)));
-    }
 
     void collect_garbage();
 

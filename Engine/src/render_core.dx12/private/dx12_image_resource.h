@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -9,7 +10,6 @@
 #include "render_core/rhi/resource_view.h"
 
 #include "dx12_core.h"
-#include "dx12_gpu_heap.h"
 #include "dx12_resource_view.h"
 
 namespace Mizu::Dx12
@@ -92,6 +92,7 @@ class Dx12ImageResource : public ImageResource
     };
 
     std::unordered_map<ResourceViewKey, Dx12ImageResourceView, ResourceViewKeyHasher> m_resource_views;
+    std::mutex m_resource_views_mutex;
 
     void init_memory_requirements();
 };

@@ -4,7 +4,6 @@
 #include "render_core/rhi/buffer_resource.h"
 
 #include "dx12_core.h"
-#include "dx12_gpu_heap.h"
 
 namespace Mizu::Dx12
 {
@@ -19,7 +18,7 @@ class Dx12BufferResource : public BufferResource
 
     Dx12BufferResource(const BufferDescription& desc, ResourceMemory memory);
     Dx12BufferResource(const BufferDescription& desc, SparseTag);
-    ~Dx12BufferResource();
+    ~Dx12BufferResource() override;
 
     using BufferResource::set_data;
     uint8_t* get_mapped_memory() const override;

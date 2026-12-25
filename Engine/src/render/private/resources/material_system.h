@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -10,8 +9,6 @@
 #include "render_core/rhi/resource_view.h"
 
 #include "streaming/texture_streaming_manager.h"
-
-#include <vulkan/vulkan_core.h>
 
 namespace Mizu
 {

@@ -62,9 +62,6 @@ void Device::free()
     }
 }
 
-// Needed here so that we can instantiate m_default_allocator without including the types' header on the .h
-Device::Device() = default;
-
 Device::~Device()
 {
     MIZU_ASSERT(

@@ -1,9 +1,5 @@
 #include "render_core/rhi/resource_view.h"
 
-#include "render_core/rhi/acceleration_structure.h"
-#include "render_core/rhi/buffer_resource.h"
-#include "render_core/rhi/image_resource.h"
-
 namespace Mizu
 {
 

@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <vector>
 
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/swapchain.h"

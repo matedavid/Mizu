@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <unordered_map>
 
 #include "render_core/rhi/buffer_resource.h"
@@ -23,7 +22,6 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
 
     void purge();
     void purge_heap(GpuHeapHandle heap);
-    void reset();
 
   private:
     struct ResourceInfo

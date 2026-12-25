@@ -224,27 +224,6 @@ TEST_CASE("HandlePool objects keep their address when the pool grows", "[RenderC
         REQUIRE(pool.get(handles[i]).get_value() == i);
 }
 
-TEST_CASE("HandlePool iterates live objects", "[RenderCore]")
-{
-    RetireQueue retire_queue{};
-    ResourcePool pool{retire_queue};
-
-    const ResourceHandle first = pool.create(1u);
-    const ResourceHandle second = pool.create(2u);
-    const ResourceHandle third = pool.create(3u);
-    pool.destroy(second);
-
-    std::vector<ResourceHandle> handles{};
-    std::vector<uint32_t> values{};
-    pool.for_each_live([&](ResourceHandle handle, const BackendResource& resource) {
-        handles.push_back(handle);
-        values.push_back(resource.get_value());
-    });
-
-    REQUIRE(handles == std::vector<ResourceHandle>{first, third});
-    REQUIRE(values == std::vector<uint32_t>{1, 3});
-}
-
 TEST_CASE("HandlePool destroys the remaining objects", "[RenderCore]")
 {
     uint32_t num_destroyed = 0;

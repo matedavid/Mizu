@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <glm/glm.hpp>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -23,9 +22,6 @@
 
 namespace Mizu
 {
-
-// Forward declarations
-struct RenderPassInfo;
 
 struct Viewport
 {

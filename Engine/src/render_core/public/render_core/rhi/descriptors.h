@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -17,9 +16,6 @@
 
 namespace Mizu
 {
-
-// Forward declarations
-class AccelerationStructure;
 
 // clang-format off
 #define MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(_name)                       \

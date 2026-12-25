@@ -148,16 +148,4 @@ void RenderGraphResourceRegistry::purge_heap(GpuHeapHandle heap)
     purge_resources(m_image_cache, is_in_heap);
 }
 
-void RenderGraphResourceRegistry::reset()
-{
-    MIZU_PROFILE_SCOPED;
-
-    const auto always = [](const auto& /*key*/, const ResourceInfo& /*info*/) {
-        return true;
-    };
-
-    purge_resources(m_buffer_cache, always);
-    purge_resources(m_image_cache, always);
-}
-
 } // namespace Mizu

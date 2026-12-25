@@ -1,10 +1,7 @@
 #pragma once
 
-#include <memory>
-
 #include "render_core/rhi/pipeline.h"
 
-#include "dx12_buffer_resource.h"
 #include "dx12_core.h"
 #include "dx12_root_signature.h"
 

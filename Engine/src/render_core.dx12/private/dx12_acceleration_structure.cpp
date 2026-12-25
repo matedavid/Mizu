@@ -72,8 +72,6 @@ Dx12AccelerationStructure::Dx12AccelerationStructure(AccelerationStructureDescri
     m_as_buffer = Dx12Context.device->create_buffer(as_buffer_desc, HeapDomain::DeviceLocal);
 }
 
-Dx12AccelerationStructure::~Dx12AccelerationStructure() {}
-
 void Dx12AccelerationStructure::build_tlas(
     const TopLevelAccelerationStructureDescription& desc,
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& out_inputs)

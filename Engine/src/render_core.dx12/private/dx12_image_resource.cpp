@@ -39,8 +39,10 @@ Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, ResourceMemor
 {
     const D3D12_RESOURCE_DESC1 resource_desc = get_dx12_resource_desc(m_description);
 
+    init_memory_requirements();
+
     const MemoryPlacement& placement = m_memory.get_placement();
-    validate_placement(placement, get_dx12_image_memory_requirements(m_description), m_description.name);
+    validate_placement(placement, m_memory_requirements, m_description.name);
 
     const Dx12GpuHeap& native_heap = Dx12Context.device->get_resources().get(placement.heap);
     DX12_CHECK(Dx12Context.device->handle()->CreatePlacedResource2(
@@ -54,8 +56,6 @@ Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, ResourceMemor
         IID_PPV_ARGS(&m_resource)));
 
     DX12_DEBUG_SET_RESOURCE_NAME(m_resource, m_description.name);
-
-    init_memory_requirements();
 }
 
 Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, SparseTag)
@@ -140,6 +140,8 @@ Dx12ImageResourceView Dx12ImageResource::as_rtv(const ImageResourceViewDescripti
         m_description.name);
 
     const ResourceViewKey key{.description = desc, .read_only = read_only};
+
+    const std::lock_guard lock(m_resource_views_mutex);
 
     const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())

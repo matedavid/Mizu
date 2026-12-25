@@ -10,9 +10,6 @@
 namespace Mizu
 {
 
-// Forward declarations
-class CommandBuffer;
-
 class MIZU_RENDER_API RenderGraph
 {
   public:

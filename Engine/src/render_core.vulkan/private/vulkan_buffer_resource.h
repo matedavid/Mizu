@@ -4,7 +4,6 @@
 #include "render_core/rhi/buffer_resource.h"
 
 #include "vulkan_core.h"
-#include "vulkan_gpu_heap.h"
 #include "vulkan_resource_view.h"
 #include "vulkan_types.h"
 

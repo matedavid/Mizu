@@ -6,7 +6,6 @@
 #include "base/containers/typed_bitset.h"
 #include "render_core/definitions/resource.h"
 #include "render_core/rhi/buffer_resource.h"
-#include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
 #include "render_core/rhi/render_pass.h"
