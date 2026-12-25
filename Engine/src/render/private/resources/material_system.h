@@ -16,7 +16,6 @@
 namespace Mizu
 {
 
-class BufferResource;
 class IAssetLoader;
 class ImageResource;
 
@@ -65,7 +64,7 @@ class MaterialSystem
     {
         return m_bindless_texture_descriptor_sets[frame_in_flight_idx];
     }
-    std::shared_ptr<BufferResource> get_material_buffer() const { return m_material_buffer; }
+    BufferHandle get_material_buffer() const { return m_material_buffer; }
 
   private:
     TextureStreamingManager& m_texture_streaming_manager;
@@ -106,7 +105,7 @@ class MaterialSystem
     std::vector<RetiredBindlessSlot> m_retired_bindless_slots{};
     std::unordered_map<TextureAssetHandle, TextureBindingInternal> m_texture_to_binding_map{};
 
-    std::shared_ptr<BufferResource> m_material_buffer{};
+    UniqueHandle<BufferResource> m_material_buffer{};
     std::vector<uint32_t> m_free_material_buffer_slots{};
     std::unordered_map<MaterialAssetHandle, MaterialBindingInternal> m_material_to_binding_map{};
 

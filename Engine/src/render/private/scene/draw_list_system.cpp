@@ -293,8 +293,8 @@ void DrawListSystem::dispatch_draw_list(
     if (!gpu_driven && list.elements.empty())
         return;
 
-    command.bind_vertex_buffer(*m_mesh_streaming_pool.get_vertex_buffer());
-    command.bind_index_buffer(*m_mesh_streaming_pool.get_index_buffer());
+    command.bind_vertex_buffer(m_mesh_streaming_pool.get_vertex_buffer());
+    command.bind_index_buffer(m_mesh_streaming_pool.get_index_buffer());
 
     const DescriptorSetHandle draw_list_descriptor_set = create_draw_list_descriptor_set(list);
 
@@ -748,7 +748,7 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
             data.count_buffer = pass.write(count_buffer);
         },
         [](CommandBuffer& command, const ClearPassData& data, const RenderGraphPassResources& resources) {
-            command.fill_buffer(*resources.get_buffer(data.count_buffer), 0);
+            command.fill_buffer(resources.get_buffer(data.count_buffer), 0);
         });
 
     struct CullPassData
@@ -775,9 +775,9 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
             const auto indirect_commands_buffer_res = resources.get_buffer(data.command_buffer);
             const auto draw_data_buffer_res = resources.get_buffer(data.draw_data_buffer);
 
-            m_gpu_resources.resolved_count_buffer = count_buffer_res.get();
-            m_gpu_resources.resolved_indirect_commands_buffer = indirect_commands_buffer_res.get();
-            m_gpu_resources.resolved_draw_data_buffer = draw_data_buffer_res.get();
+            m_gpu_resources.resolved_count_buffer = count_buffer_res;
+            m_gpu_resources.resolved_indirect_commands_buffer = indirect_commands_buffer_res;
+            m_gpu_resources.resolved_draw_data_buffer = draw_data_buffer_res;
 
             // clang-format off
             MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(Layout)
@@ -946,9 +946,9 @@ void DrawListSystem::gpu_dispatch_bucket(CommandBuffer& command, const DrawBucke
     });
 
     command.draw_indexed_indirect_count(
-        *m_gpu_resources.resolved_indirect_commands_buffer,
+        m_gpu_resources.resolved_indirect_commands_buffer,
         bucket.region_base * sizeof(DrawIndexedIndirectCommand),
-        *m_gpu_resources.resolved_count_buffer,
+        m_gpu_resources.resolved_count_buffer,
         bucket.slot * sizeof(uint32_t),
         bucket.capacity,
         sizeof(DrawIndexedIndirectCommand));
@@ -964,7 +964,7 @@ DescriptorSetHandle DrawListSystem::create_draw_list_descriptor_set(const DrawLi
 
     if (m_gpu_driven_rendering_enabled)
     {
-        MIZU_ASSERT(m_gpu_resources.resolved_draw_data_buffer != nullptr, "Gpu draw data buffer has not been resolved");
+        MIZU_ASSERT(m_gpu_resources.resolved_draw_data_buffer.is_valid(), "Gpu draw data buffer has not been resolved");
         draw_data_view = BufferResourceView::create(m_gpu_resources.resolved_draw_data_buffer);
     }
     else

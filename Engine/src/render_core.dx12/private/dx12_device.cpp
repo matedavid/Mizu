@@ -571,11 +571,9 @@ void Dx12Device::wait_idle() const
 // Creation functions
 //
 
-std::shared_ptr<BufferResource> Dx12Device::create_buffer(
-    const BufferDescription& desc,
-    const MemoryPlacement& placement) const
+BufferHandle Dx12Device::create_buffer(const BufferDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<Dx12BufferResource>(desc, placement);
+    return m_resources->buffers.create(desc, std::move(memory));
 }
 
 std::shared_ptr<ImageResource> Dx12Device::create_image(const ImageDescription& desc, const MemoryPlacement& placement)
@@ -584,9 +582,9 @@ std::shared_ptr<ImageResource> Dx12Device::create_image(const ImageDescription& 
     return std::make_shared<Dx12ImageResource>(desc, placement);
 }
 
-std::shared_ptr<BufferResource> Dx12Device::create_sparse_buffer(const BufferDescription& desc) const
+BufferHandle Dx12Device::create_sparse_buffer(const BufferDescription& desc)
 {
-    return std::make_shared<Dx12BufferResource>(desc, Dx12BufferResource::Sparse);
+    return m_resources->buffers.create(desc, Dx12BufferResource::Sparse);
 }
 
 std::shared_ptr<ImageResource> Dx12Device::create_sparse_image(const ImageDescription& desc) const

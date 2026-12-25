@@ -668,12 +668,11 @@ VulkanPipeline::VulkanPipeline(const RayTracingPipelineDescription& desc) : m_pi
     sbt_desc.size = sbt_size;
     sbt_desc.usage = BufferUsageBits::RtxShaderBindingTable;
     sbt_desc.name = "SBT_buffer";
-    m_sbt_buffer = std::static_pointer_cast<VulkanBufferResource>(
-        VulkanContext.device->create_buffer(sbt_desc, HeapDomain::Upload));
+    m_sbt_buffer = VulkanContext.device->create_buffer(sbt_desc, HeapDomain::Upload);
 
     VkBufferDeviceAddressInfo address_info{};
     address_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
-    address_info.buffer = m_sbt_buffer->handle();
+    address_info.buffer = VulkanContext.device->get_resources().get(m_sbt_buffer).handle();
     const VkDeviceAddress sbt_address = vkGetBufferDeviceAddress(VulkanContext.device->handle(), &address_info);
 
     m_ray_generation_region.deviceAddress = sbt_address + raygen_offset;

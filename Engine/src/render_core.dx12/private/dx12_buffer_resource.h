@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render_core/allocators/gpu_allocator.h"
 #include "render_core/rhi/buffer_resource.h"
 
 #include "dx12_core.h"
@@ -16,7 +17,7 @@ class Dx12BufferResource : public BufferResource
     };
     static constexpr SparseTag Sparse{};
 
-    Dx12BufferResource(const BufferDescription& desc, const MemoryPlacement& placement);
+    Dx12BufferResource(const BufferDescription& desc, ResourceMemory memory);
     Dx12BufferResource(const BufferDescription& desc, SparseTag);
     ~Dx12BufferResource();
 
@@ -45,6 +46,7 @@ class Dx12BufferResource : public BufferResource
     MemoryRequirements m_memory_requirements{};
 
     BufferDescription m_description{};
+    ResourceMemory m_memory{};
 
     void init_memory_requirements();
 };

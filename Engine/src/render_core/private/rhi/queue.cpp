@@ -20,26 +20,26 @@ void validate_bind_memory(const MemoryPlacement& memory, uint64_t page_size, std
         page_size);
 }
 
-void validate_buffer_range(const BufferResource& buffer, uint64_t resource_offset, uint64_t size)
+void validate_buffer_range(BufferHandle buffer, uint64_t resource_offset, uint64_t size)
 {
-    MIZU_ASSERT(buffer.is_sparse(), "Buffer '{}' is not sparse", buffer.get_name());
+    MIZU_ASSERT(buffer->is_sparse(), "Buffer '{}' is not sparse", buffer->get_name());
     MIZU_ASSERT(size != 0, "Sparse buffer range can't be empty");
     MIZU_ASSERT(
-        resource_offset + size <= buffer.get_size(),
+        resource_offset + size <= buffer->get_size(),
         "Sparse buffer range [{}, {}) exceeds buffer '{}' size ({})",
         resource_offset,
         resource_offset + size,
-        buffer.get_name(),
-        buffer.get_size());
+        buffer->get_name(),
+        buffer->get_size());
 
-    const uint64_t page_size = buffer.get_memory_requirements().alignment;
+    const uint64_t page_size = buffer->get_memory_requirements().alignment;
     MIZU_ASSERT(
         resource_offset % page_size == 0,
         "Sparse buffer resource offset must be page aligned (page size = {})",
         page_size);
     // The last page can be partial if it reaches the end of the buffer
     MIZU_ASSERT(
-        size % page_size == 0 || resource_offset + size == buffer.get_size(),
+        size % page_size == 0 || resource_offset + size == buffer->get_size(),
         "Sparse buffer range size must be a multiple of the page size unless it reaches the end of the buffer");
 }
 
@@ -128,8 +128,8 @@ void validate_metadata(const ImageResource& image)
 
 SparseBindBatch& SparseBindBatch::add_buffer_bind(const SparseBufferBind& bind)
 {
-    MIZU_ASSERT(bind.buffer != nullptr, "Sparse buffer bind requires a buffer");
-    validate_buffer_range(*bind.buffer, bind.resource_offset, bind.size);
+    MIZU_ASSERT(bind.buffer.is_valid(), "Sparse buffer bind requires a buffer");
+    validate_buffer_range(bind.buffer, bind.resource_offset, bind.size);
     validate_bind_memory(bind.memory, bind.buffer->get_memory_requirements().alignment, bind.buffer->get_name());
 
     MIZU_ASSERT(
@@ -142,8 +142,8 @@ SparseBindBatch& SparseBindBatch::add_buffer_bind(const SparseBufferBind& bind)
 
 SparseBindBatch& SparseBindBatch::add_buffer_unbind(const SparseBufferUnbind& unbind)
 {
-    MIZU_ASSERT(unbind.buffer != nullptr, "Sparse buffer unbind requires a buffer");
-    validate_buffer_range(*unbind.buffer, unbind.resource_offset, unbind.size);
+    MIZU_ASSERT(unbind.buffer.is_valid(), "Sparse buffer unbind requires a buffer");
+    validate_buffer_range(unbind.buffer, unbind.resource_offset, unbind.size);
 
     MIZU_ASSERT(
         !overlaps_buffer_range(unbind.buffer, unbind.resource_offset, unbind.size),
@@ -232,7 +232,7 @@ SparseBindBatch& SparseBindBatch::add_metadata_unbind(const SparseMetadataUnbind
     return *this;
 }
 
-bool SparseBindBatch::overlaps_buffer_range(const BufferResource* buffer, uint64_t resource_offset, uint64_t size) const
+bool SparseBindBatch::overlaps_buffer_range(BufferHandle buffer, uint64_t resource_offset, uint64_t size) const
 {
     const auto overlaps = [&](const auto& op) {
         return op.buffer == buffer && resource_offset < op.resource_offset + op.size

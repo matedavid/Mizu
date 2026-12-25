@@ -11,6 +11,7 @@
 #include "base/debug/assert.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/allocators/gpu_allocator.h"
 #include "render_core/rhi/acceleration_structure.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/command_buffer.h"
@@ -31,7 +32,6 @@ namespace Mizu
 {
 
 // Forward declarations
-class GpuAllocator;
 struct BufferDescription;
 struct ImageDescription;
 
@@ -149,18 +149,14 @@ class MIZU_RENDER_CORE_API Device
 
     // Resources
 
-    virtual std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        const MemoryPlacement& placement) const = 0;
+    virtual BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) = 0;
     virtual std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
         const = 0;
 
-    virtual std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const = 0;
+    virtual BufferHandle create_sparse_buffer(const BufferDescription& desc) = 0;
     virtual std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const = 0;
 
-    std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal) const;
+    BufferHandle create_buffer(const BufferDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
     std::shared_ptr<ImageResource> create_image(
         const ImageDescription& desc,
         HeapDomain domain = HeapDomain::DeviceLocal) const;

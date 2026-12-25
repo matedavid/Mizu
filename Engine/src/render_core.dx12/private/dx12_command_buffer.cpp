@@ -331,9 +331,9 @@ void Dx12CommandBuffer::bind_pipeline(PipelineHandle pipeline)
     }
 }
 
-void Dx12CommandBuffer::bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset)
+void Dx12CommandBuffer::bind_vertex_buffer(BufferHandle vertex_buffer, uint64_t offset)
 {
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(vertex_buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(vertex_buffer);
     MIZU_ASSERT(
         native_buffer.get_usage() & BufferUsageBits::VertexBuffer,
         "Can't bind a vertex buffer that doesn't have the VertexBuffer usage flag");
@@ -365,9 +365,9 @@ void Dx12CommandBuffer::bind_vertex_buffer(const BufferResource& vertex_buffer, 
     m_command_list->IASetVertexBuffers(0, 1, &vertex_buffer_view);
 }
 
-void Dx12CommandBuffer::bind_index_buffer(const BufferResource& index_buffer, IndexBufferFormat format, uint64_t offset)
+void Dx12CommandBuffer::bind_index_buffer(BufferHandle index_buffer, IndexBufferFormat format, uint64_t offset)
 {
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(index_buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(index_buffer);
     MIZU_ASSERT(
         native_buffer.get_usage() & BufferUsageBits::IndexBuffer,
         "Can't bind an index buffer that doesn't have the IndexBuffer usage flag");
@@ -493,7 +493,7 @@ void Dx12CommandBuffer::draw_indexed(
 }
 
 void Dx12CommandBuffer::draw_indirect(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
     uint32_t draw_count,
     [[maybe_unused]] uint32_t stride) const
@@ -518,16 +518,16 @@ void Dx12CommandBuffer::draw_indirect(
     MIZU_ASSERT(offset % 4 == 0, "offset must be a multiple of 4");
 #endif
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indirect_command_signature();
     m_command_list->ExecuteIndirect(command_signature, draw_count, native_buffer.handle(), offset, nullptr, 0);
 }
 
 void Dx12CommandBuffer::draw_indirect_count(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
-    const BufferResource& count_buffer,
+    BufferHandle count_buffer,
     uint64_t count_buffer_offset,
     uint32_t max_draw_count,
     [[maybe_unused]] uint32_t stride) const
@@ -553,8 +553,8 @@ void Dx12CommandBuffer::draw_indirect_count(
     MIZU_ASSERT(count_buffer_offset % 4 == 0, "count_buffer_offset must be a multiple of 4");
 #endif
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
-    const Dx12BufferResource& native_count_buffer = static_cast<const Dx12BufferResource&>(count_buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
+    const Dx12BufferResource& native_count_buffer = Dx12Context.device->get_resources().get(count_buffer);
 
     ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indirect_command_signature();
     m_command_list->ExecuteIndirect(
@@ -567,7 +567,7 @@ void Dx12CommandBuffer::draw_indirect_count(
 }
 
 void Dx12CommandBuffer::draw_indexed_indirect(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
     uint32_t draw_count,
     [[maybe_unused]] uint32_t stride) const
@@ -594,16 +594,16 @@ void Dx12CommandBuffer::draw_indexed_indirect(
     MIZU_ASSERT(offset % 4 == 0, "offset must be a multiple of 4");
 #endif
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indexed_indirect_command_signature();
     m_command_list->ExecuteIndirect(command_signature, draw_count, native_buffer.handle(), offset, nullptr, 0);
 }
 
 void Dx12CommandBuffer::draw_indexed_indirect_count(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
-    const BufferResource& count_buffer,
+    BufferHandle count_buffer,
     uint64_t count_buffer_offset,
     uint32_t max_draw_count,
     [[maybe_unused]] uint32_t stride) const
@@ -631,8 +631,8 @@ void Dx12CommandBuffer::draw_indexed_indirect_count(
     MIZU_ASSERT(count_buffer_offset % 4 == 0, "count_buffer_offset must be a multiple of 4");
 #endif
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
-    const Dx12BufferResource& native_count_buffer = static_cast<const Dx12BufferResource&>(count_buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
+    const Dx12BufferResource& native_count_buffer = Dx12Context.device->get_resources().get(count_buffer);
 
     ID3D12CommandSignature* command_signature = native_pipeline.get_draw_indexed_indirect_command_signature();
     m_command_list->ExecuteIndirect(
@@ -688,7 +688,7 @@ static std::optional<D3D12_BUFFER_BARRIER> get_dx12_barrier(const BufferTransiti
     if (info.transition_mode == ResourceTransitionMode::Acquire)
         return std::nullopt;
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(info.buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(info.buffer);
 
     const auto get_shader_sync = [&]() -> D3D12_BARRIER_SYNC {
         D3D12_BARRIER_SYNC sync = D3D12_BARRIER_SYNC_COMPUTE_SHADING | D3D12_BARRIER_SYNC_RAYTRACING;
@@ -936,7 +936,7 @@ static std::optional<D3D12_BUFFER_BARRIER> get_dx12_barrier(
     buffer_barrier.SyncAfter = get_dx12_barrier_sync(info.new_state);
     buffer_barrier.AccessBefore = get_dx12_barrier_access(info.old_state);
     buffer_barrier.AccessAfter = get_dx12_barrier_access(info.new_state);
-    buffer_barrier.pResource = native_as.get_as_buffer()->handle();
+    buffer_barrier.pResource = Dx12Context.device->get_resources().get(native_as.get_as_buffer()).handle();
     buffer_barrier.Offset = 0;
     buffer_barrier.Size = UINT64_MAX;
 
@@ -1044,16 +1044,16 @@ void Dx12CommandBuffer::transition_resources(std::span<ResourceTransitionInfoT> 
 }
 
 void Dx12CommandBuffer::copy_buffer_to_buffer(
-    const BufferResource& source,
-    const BufferResource& dest,
+    BufferHandle source,
+    BufferHandle dest,
     const CopyBufferToBufferInfo& info) const
 {
     MIZU_ASSERT(info.size > 0, "Size of data to copy must be greater than 0");
-    MIZU_ASSERT(info.src_offset + info.size <= source.get_size(), "Source offset and size exceed buffer size");
-    MIZU_ASSERT(info.dst_offset + info.size <= dest.get_size(), "Destination offset and size exceed buffer size");
+    MIZU_ASSERT(info.src_offset + info.size <= source->get_size(), "Source offset and size exceed buffer size");
+    MIZU_ASSERT(info.dst_offset + info.size <= dest->get_size(), "Destination offset and size exceed buffer size");
 
-    const Dx12BufferResource& native_source = static_cast<const Dx12BufferResource&>(source);
-    const Dx12BufferResource& native_dest = static_cast<const Dx12BufferResource&>(dest);
+    const Dx12BufferResource& native_source = Dx12Context.device->get_resources().get(source);
+    const Dx12BufferResource& native_dest = Dx12Context.device->get_resources().get(dest);
 
     m_command_list->CopyBufferRegion(
         native_dest.handle(), info.dst_offset, native_source.handle(), info.src_offset, info.size);
@@ -1099,7 +1099,7 @@ void Dx12CommandBuffer::copy_image_to_image(
 }
 
 void Dx12CommandBuffer::copy_buffer_to_image(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     const ImageResource& image,
     const CopyBufferToImageInfo& info) const
 {
@@ -1107,7 +1107,7 @@ void Dx12CommandBuffer::copy_buffer_to_image(
     // TODO: Support block-compressed formats (row pitch must be calculated in blocks, not texels)
 
     const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(image);
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     const uint32_t format_size = get_image_format_size(native_image.get_format());
     const uint32_t num_mips = native_image.get_description().num_mips;
@@ -1148,11 +1148,11 @@ void Dx12CommandBuffer::copy_buffer_to_image(
 
 void Dx12CommandBuffer::copy_image_to_buffer(
     const ImageResource& image,
-    const BufferResource& buffer,
+    BufferHandle buffer,
     const CopyImageToBufferInfo& info) const
 {
     const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(image);
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     const uint32_t bytes_per_row = info.image_extent.x * get_image_format_size(native_image.get_format());
     const uint32_t row_pitch = math::align_up_pow2(bytes_per_row, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
@@ -1191,15 +1191,15 @@ void Dx12CommandBuffer::copy_image_to_buffer(
     m_command_list->CopyTextureRegion(&dst_location, 0, 0, 0, &src_location, &src_box);
 }
 
-void Dx12CommandBuffer::build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const
+void Dx12CommandBuffer::build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const
 {
     MIZU_ASSERT(blas->get_type() == AccelerationStructureType::BottomLevel, "Acceleration structure is not BLAS");
 
     const Dx12AccelerationStructure& native_blas = Dx12Context.device->get_resources().get(blas);
-    const Dx12BufferResource& native_scratch_buffer = static_cast<const Dx12BufferResource&>(scratch_buffer);
+    const Dx12BufferResource& native_scratch_buffer = Dx12Context.device->get_resources().get(scratch_buffer);
 
     const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& inputs = native_blas.get_inputs();
-    const Dx12BufferResource& native_blas_buffer = *native_blas.get_as_buffer();
+    const Dx12BufferResource& native_blas_buffer = Dx12Context.device->get_resources().get(native_blas.get_as_buffer());
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC build_desc{};
     build_desc.DestAccelerationStructureData = native_blas_buffer.handle()->GetGPUVirtualAddress();
@@ -1220,11 +1220,11 @@ static void build_tlas_internal(
     MIZU_ASSERT(tlas->get_type() == AccelerationStructureType::TopLevel, "Acceleration structure is not BLAS");
 
     const Dx12AccelerationStructure& native_tlas = Dx12Context.device->get_resources().get(tlas);
-    const Dx12BufferResource& native_instances = static_cast<const Dx12BufferResource&>(*instances_view.buffer);
-    const Dx12BufferResource& native_scratch_buffer = static_cast<const Dx12BufferResource&>(*scratch_view.buffer);
+    const Dx12BufferResource& native_instances = Dx12Context.device->get_resources().get(instances_view.buffer);
+    const Dx12BufferResource& native_scratch_buffer = Dx12Context.device->get_resources().get(scratch_view.buffer);
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs = native_tlas.get_inputs();
-    const Dx12BufferResource& native_tlas_buffer = *native_tlas.get_as_buffer();
+    const Dx12BufferResource& native_tlas_buffer = Dx12Context.device->get_resources().get(native_tlas.get_as_buffer());
 
     if (update)
     {
@@ -1273,7 +1273,8 @@ static void build_tlas_internal(
         instance_desc.InstanceMask = 0xff;
         instance_desc.InstanceContributionToHitGroupIndex = 0;
         instance_desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE;
-        instance_desc.AccelerationStructure = native_blas.get_as_buffer()->handle()->GetGPUVirtualAddress();
+        instance_desc.AccelerationStructure =
+            Dx12Context.device->get_resources().get(native_blas.get_as_buffer()).handle()->GetGPUVirtualAddress();
 
         instances_data.push_back(instance_desc);
     }
@@ -1303,28 +1304,28 @@ void Dx12CommandBuffer::update_tlas(
     build_tlas_internal(m_command_list, tlas, instances, instances_view, scratch_view, true);
 }
 
-void Dx12CommandBuffer::fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const
+void Dx12CommandBuffer::fill_buffer(BufferHandle buffer, uint64_t size, uint64_t offset, uint32_t data) const
 {
     MIZU_ASSERT(!m_render_pass_active, "Can't call fill_buffer when a render pass is active");
 
     MIZU_ASSERT(
-        offset + size <= buffer.get_size(),
+        offset + size <= buffer->get_size(),
         "offset + size ({}) is larger than the buffer total size ({}))",
         offset + size,
-        buffer.get_size());
+        buffer->get_size());
     MIZU_ASSERT(size > 0, "Size must be greater than 0");
     MIZU_ASSERT(offset % 4 == 0, "Offset must be a multiple of 4");
     MIZU_ASSERT(size % 4 == 0, "Size must be a multiple of 4");
 
     MIZU_ASSERT(
-        buffer.get_usage() & BufferUsageBits::UnorderedAccess,
+        buffer->get_usage() & BufferUsageBits::UnorderedAccess,
         "Buffer must have been created with BufferUsageBits::UnorderedAccess usage");
     // Not required by the api, but required to keep same api between dx12 and vulkan
     MIZU_ASSERT(
-        buffer.get_usage() & BufferUsageBits::TransferDst,
+        buffer->get_usage() & BufferUsageBits::TransferDst,
         "Buffer must have been created with BufferUsageBits::TransferDst usage");
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle = Dx12Context.descriptor_manager->allocate_transient_cpu();
 

@@ -9,8 +9,6 @@
 namespace Mizu
 {
 
-class BufferResource;
-
 namespace FullscreenHelpers
 {
 

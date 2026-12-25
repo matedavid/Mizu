@@ -109,12 +109,11 @@ VulkanAccelerationStructure::VulkanAccelerationStructure(AccelerationStructureDe
     if (!m_description.name.empty())
         as_buffer_desc.name = std::format("{}_ASBuffer", m_description.name);
 
-    m_as_buffer = std::static_pointer_cast<VulkanBufferResource>(
-        VulkanContext.device->create_buffer(as_buffer_desc, HeapDomain::DeviceLocal));
+    m_as_buffer = VulkanContext.device->create_buffer(as_buffer_desc, HeapDomain::DeviceLocal);
 
     VkAccelerationStructureCreateInfoKHR create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
-    create_info.buffer = m_as_buffer->handle();
+    create_info.buffer = VulkanContext.device->get_resources().get(m_as_buffer).handle();
     create_info.offset = 0;
     create_info.size = m_as_buffer->get_size();
     create_info.type = get_vulkan_acceleration_structure_type(m_type);
@@ -172,10 +171,10 @@ void VulkanAccelerationStructure::create_blas(
 
     if (const auto* triangles_desc = desc.geometry.get_if<AccelerationStructureGeometry::TrianglesDescription>())
     {
-        MIZU_ASSERT(triangles_desc->vertex_buffer != nullptr, "vertex buffer is nullptr");
+        MIZU_ASSERT(triangles_desc->vertex_buffer.is_valid(), "vertex buffer is not valid");
 
         const VulkanBufferResource& native_vertex =
-            static_cast<const VulkanBufferResource&>(*triangles_desc->vertex_buffer);
+            VulkanContext.device->get_resources().get(triangles_desc->vertex_buffer);
 
         VkAccelerationStructureGeometryTrianglesDataKHR geometry_triangles_data{};
         geometry_triangles_data.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
@@ -185,10 +184,10 @@ void VulkanAccelerationStructure::create_blas(
         geometry_triangles_data.vertexStride = triangles_desc->vertex_stride;
         geometry_triangles_data.maxVertex = triangles_desc->vertex_count - 1;
 
-        if (triangles_desc->index_buffer != nullptr)
+        if (triangles_desc->index_buffer.is_valid())
         {
             const VulkanBufferResource& native_index =
-                static_cast<const VulkanBufferResource&>(*triangles_desc->index_buffer);
+                VulkanContext.device->get_resources().get(triangles_desc->index_buffer);
 
             geometry_triangles_data.indexType = get_vulkan_index_type(triangles_desc->index_format);
             geometry_triangles_data.indexData.deviceAddress =
@@ -203,7 +202,7 @@ void VulkanAccelerationStructure::create_blas(
         range_info.firstVertex = 0;
         range_info.transformOffset = 0;
 
-        if (triangles_desc->index_buffer != nullptr)
+        if (triangles_desc->index_buffer.is_valid())
         {
             range_info.primitiveCount = triangles_desc->index_count / 3;
         }

@@ -703,10 +703,10 @@ Dx12Pipeline::Dx12Pipeline(const RayTracingPipelineDescription& desc) : m_pipeli
     sbt_desc.size = sbt_size;
     sbt_desc.usage = BufferUsageBits::RtxShaderBindingTable;
     sbt_desc.name = "SBT_buffer";
-    m_sbt_buffer =
-        std::static_pointer_cast<Dx12BufferResource>(Dx12Context.device->create_buffer(sbt_desc, HeapDomain::Upload));
+    m_sbt_buffer = Dx12Context.device->create_buffer(sbt_desc, HeapDomain::Upload);
 
-    const D3D12_GPU_VIRTUAL_ADDRESS sbt_address = m_sbt_buffer->handle()->GetGPUVirtualAddress();
+    const D3D12_GPU_VIRTUAL_ADDRESS sbt_address =
+        Dx12Context.device->get_resources().get(m_sbt_buffer).handle()->GetGPUVirtualAddress();
 
     m_ray_generation_region.StartAddress = sbt_address + raygen_offset;
     m_ray_generation_region.SizeInBytes = raygen_size;

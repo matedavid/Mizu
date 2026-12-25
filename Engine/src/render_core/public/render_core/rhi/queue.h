@@ -20,7 +20,7 @@ namespace Mizu
 
 struct SparseBufferBind
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
 
     uint64_t resource_offset = 0;
     uint64_t size = 0;
@@ -30,7 +30,7 @@ struct SparseBufferBind
 
 struct SparseBufferUnbind
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
 
     uint64_t resource_offset = 0;
     uint64_t size = 0;
@@ -144,7 +144,7 @@ class SparseBindBatch
 
     // A resource range can only appear once in a batch, Vulkan does not allow binding a range more than once in the
     // same VkBindSparseInfo. Remapping a range only requires a bind, it replaces the previous binding.
-    bool overlaps_buffer_range(const BufferResource* buffer, uint64_t resource_offset, uint64_t size) const;
+    bool overlaps_buffer_range(BufferHandle buffer, uint64_t resource_offset, uint64_t size) const;
     bool overlaps_image_box(
         const ImageResource* image,
         uint32_t mip_level,

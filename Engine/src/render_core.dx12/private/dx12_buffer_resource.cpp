@@ -12,13 +12,16 @@
 namespace Mizu::Dx12
 {
 
-Dx12BufferResource::Dx12BufferResource(const BufferDescription& desc, const MemoryPlacement& placement)
+Dx12BufferResource::Dx12BufferResource(const BufferDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
 {
     const D3D12_RESOURCE_DESC1 resource_desc = get_dx12_resource_desc(m_description);
 
     init_memory_requirements();
+
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
     const Dx12GpuHeap& native_heap = Dx12Context.device->get_resources().get(placement.heap);
@@ -71,7 +74,7 @@ Dx12BufferResource::Dx12BufferResource(const BufferDescription& desc, SparseTag)
 
 Dx12BufferResource::~Dx12BufferResource()
 {
-    Dx12Context.device->retire([resource = m_resource]() { resource->Release(); });
+    m_resource->Release();
 }
 
 uint8_t* Dx12BufferResource::get_mapped_memory() const

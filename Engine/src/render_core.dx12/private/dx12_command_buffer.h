@@ -39,9 +39,9 @@ class Dx12CommandBuffer : public CommandBuffer
 
     void bind_pipeline(PipelineHandle pipeline) override;
 
-    void bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset = 0) override;
+    void bind_vertex_buffer(BufferHandle vertex_buffer, uint64_t offset = 0) override;
     void bind_index_buffer(
-        const BufferResource& index_buffer,
+        BufferHandle index_buffer,
         IndexBufferFormat format = IndexBufferFormat::UInt32,
         uint64_t offset = 0) override;
 
@@ -54,22 +54,21 @@ class Dx12CommandBuffer : public CommandBuffer
         uint32_t instance_count = 1,
         uint32_t first_instance = 0) override;
 
-    void draw_indirect(const BufferResource& buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
-        const override;
+    void draw_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride) const override;
     void draw_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const override;
 
-    void draw_indexed_indirect(const BufferResource& buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
+    void draw_indexed_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
         const override;
     void draw_indexed_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const override;
@@ -83,22 +82,16 @@ class Dx12CommandBuffer : public CommandBuffer
     void transition_resource(const AccelerationStructureTransitionInfo& info) const override;
     void transition_resources(std::span<ResourceTransitionInfoT> infos) const override;
 
-    void copy_buffer_to_buffer(
-        const BufferResource& source,
-        const BufferResource& dest,
-        const CopyBufferToBufferInfo& info) const override;
+    void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest, const CopyBufferToBufferInfo& info)
+        const override;
     void copy_image_to_image(const ImageResource& source, const ImageResource& dest, const CopyImageToImageInfo& info)
         const override;
-    void copy_buffer_to_image(
-        const BufferResource& buffer,
-        const ImageResource& image,
-        const CopyBufferToImageInfo& info) const override;
-    void copy_image_to_buffer(
-        const ImageResource& image,
-        const BufferResource& buffer,
-        const CopyImageToBufferInfo& info) const override;
+    void copy_buffer_to_image(BufferHandle buffer, const ImageResource& image, const CopyBufferToImageInfo& info)
+        const override;
+    void copy_image_to_buffer(const ImageResource& image, BufferHandle buffer, const CopyImageToBufferInfo& info)
+        const override;
 
-    void build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const override;
+    void build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const override;
     void build_tlas(
         AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
@@ -110,7 +103,7 @@ class Dx12CommandBuffer : public CommandBuffer
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const override;
 
-    void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
+    void fill_buffer(BufferHandle buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
 
     void begin_gpu_marker(std::string_view label) override;
     void end_gpu_marker() override;

@@ -9,12 +9,12 @@
 
 #include "mizu_render_core_module.h"
 #include "render_core/rhi/acceleration_structure.h"
+#include "render_core/rhi/buffer_resource.h"
 
 namespace Mizu
 {
 
 // Forward declarations
-class BufferResource;
 class ImageResource;
 enum class ImageFormat;
 
@@ -92,27 +92,20 @@ struct ResourceView
 
 struct BufferResourceView
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
     BufferResourceViewDescription desc{};
 
     BufferResourceView() = default;
 
-    MIZU_RENDER_CORE_API static BufferResourceView create(std::shared_ptr<BufferResource> buffer_);
+    MIZU_RENDER_CORE_API static BufferResourceView create(BufferHandle buffer_);
     MIZU_RENDER_CORE_API static BufferResourceView create(
-        std::shared_ptr<BufferResource> buffer_,
-        const BufferResourceViewDescription& desc_);
-
-    MIZU_RENDER_CORE_API static BufferResourceView create(BufferResource* buffer_);
-    MIZU_RENDER_CORE_API static BufferResourceView create(
-        BufferResource* buffer_,
+        BufferHandle buffer_,
         const BufferResourceViewDescription& desc_);
 
   private:
-    BufferResourceView(BufferResource* buffer_, const BufferResourceViewDescription& desc_)
-        : buffer(buffer_)
-        , desc(desc_)
+    BufferResourceView(BufferHandle buffer_, const BufferResourceViewDescription& desc_) : buffer(buffer_), desc(desc_)
     {
-        MIZU_ASSERT(buffer != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(buffer.is_valid(), "Trying to pass an invalid handle");
     }
 };
 

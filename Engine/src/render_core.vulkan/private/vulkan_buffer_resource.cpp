@@ -9,9 +9,10 @@
 namespace Mizu::Vulkan
 {
 
-VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, const MemoryPlacement& placement)
+VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
 {
     QueueFamiliesArray queue_families;
     const VkBufferCreateInfo buffer_create_info = get_vulkan_buffer_create_info(m_description, queue_families);
@@ -22,6 +23,8 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, const 
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_BUFFER, m_description.name);
 
     init_memory_requirements();
+
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
     const VulkanGpuHeap& native_heap = VulkanContext.device->get_resources().get(placement.heap);
@@ -57,8 +60,7 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, Sparse
 
 VulkanBufferResource::~VulkanBufferResource()
 {
-    VulkanContext.device->retire(
-        [handle = m_handle]() { vkDestroyBuffer(VulkanContext.device->handle(), handle, nullptr); });
+    vkDestroyBuffer(VulkanContext.device->handle(), m_handle, nullptr);
 }
 
 VulkanBufferResourceView VulkanBufferResource::as_srv(const BufferResourceViewDescription& desc)

@@ -28,6 +28,31 @@ struct GpuAllocation
     uint64_t handle = 0;
 };
 
+class GpuAllocator;
+
+class MIZU_RENDER_CORE_API ResourceMemory
+{
+  public:
+    ResourceMemory() = default;
+    ResourceMemory(const MemoryPlacement& placement);
+    ResourceMemory(GpuAllocator& allocator, const GpuAllocation& allocation);
+    ~ResourceMemory();
+
+    ResourceMemory(const ResourceMemory&) = delete;
+    ResourceMemory& operator=(const ResourceMemory&) = delete;
+
+    ResourceMemory(ResourceMemory&& other);
+    ResourceMemory& operator=(ResourceMemory&& other);
+
+    const MemoryPlacement& get_placement() const { return m_allocation.placement; }
+
+  private:
+    GpuAllocator* m_allocator = nullptr;
+    GpuAllocation m_allocation{};
+
+    void reset();
+};
+
 class MIZU_RENDER_CORE_API GpuAllocator
 {
   public:
@@ -43,9 +68,7 @@ class MIZU_RENDER_CORE_API GpuAllocator
         GpuResourceKind kind) = 0;
     virtual void release(const GpuAllocation& allocation) = 0;
 
-    std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal);
+    BufferHandle create_buffer(const BufferDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
     std::shared_ptr<ImageResource> create_image(
         const ImageDescription& desc,
         HeapDomain domain = HeapDomain::DeviceLocal);

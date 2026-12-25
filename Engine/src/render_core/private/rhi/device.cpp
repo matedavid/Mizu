@@ -80,7 +80,7 @@ void Device::collect_garbage()
     m_retire_queue.collect(get_last_submitted_sync_points());
 }
 
-std::shared_ptr<BufferResource> Device::create_buffer(const BufferDescription& desc, HeapDomain domain) const
+BufferHandle Device::create_buffer(const BufferDescription& desc, HeapDomain domain)
 {
     return get_default_allocator().create_buffer(desc, domain);
 }

@@ -97,14 +97,15 @@ void RenderTestsRunner::run_tests()
     readback_buffer_desc.stride = sizeof(uint8_t);
     readback_buffer_desc.usage = BufferUsageBits::TransferDst;
     readback_buffer_desc.name = "RenderTest_ReadbackBuffer";
-    const auto image_readback_buffer = g_render_device->create_buffer(readback_buffer_desc, HeapDomain::Readback);
+    const UniqueHandle<BufferResource> image_readback_buffer =
+        g_render_device->create_buffer(readback_buffer_desc, HeapDomain::Readback);
 
     BufferDescription comparison_result_readback_buffer_desc{};
     comparison_result_readback_buffer_desc.size = TEST_WIDTH * TEST_HEIGHT * sizeof(float);
     comparison_result_readback_buffer_desc.stride = sizeof(float);
     comparison_result_readback_buffer_desc.usage = BufferUsageBits::TransferDst;
     comparison_result_readback_buffer_desc.name = "RenderTest_ResultBuffer";
-    const auto comparison_result_readback_buffer =
+    const UniqueHandle<BufferResource> comparison_result_readback_buffer =
         g_render_device->create_buffer(comparison_result_readback_buffer_desc, HeapDomain::Readback);
 
     RenderGraphTransientMemory transient_memory{"RenderTest_TransientMemory"};
@@ -180,12 +181,12 @@ void RenderTestsRunner::run_tests()
 
         if (m_info.execution_type == ExecutionType::UpdateReferences)
         {
-            save_updated_reference_image(*render_test, *image_readback_buffer);
+            save_updated_reference_image(*render_test, image_readback_buffer);
         }
         else if (m_info.execution_type == ExecutionType::CompareImages)
         {
             const bool success =
-                save_compare_images_result(*render_test, *image_readback_buffer, *comparison_result_readback_buffer);
+                save_compare_images_result(*render_test, image_readback_buffer, comparison_result_readback_buffer);
 
             if (success)
             {
@@ -240,7 +241,7 @@ void RenderTestsRunner::add_texture_readback_pass(
             const auto image = resources.get_image(data.output_texture);
             const auto buffer = resources.get_buffer(data.readback_buffer);
 
-            command.copy_image_to_buffer(*image, *buffer);
+            command.copy_image_to_buffer(*image, buffer);
         });
 }
 
@@ -303,7 +304,7 @@ RenderGraphResource RenderTestsRunner::add_reference_texture_upload_pass(
             data.reference_texture = pass.copy_dst(reference_texture);
         },
         [=](CommandBuffer& command, const PassData& pass_data, const RenderGraphPassResources& resources) {
-            const BufferResource& staging_buffer = *allocation.view.buffer;
+            const BufferHandle staging_buffer = allocation.view.buffer;
             const ImageResource& reference_image = *resources.get_image(pass_data.reference_texture);
 
             const CopyBufferToImageInfo copy_info{
@@ -321,7 +322,7 @@ void RenderTestsRunner::add_texture_compare_pass(
     RenderGraphBuilder& builder,
     RenderGraphResource pending_texture,
     RenderGraphResource reference_texture,
-    std::shared_ptr<BufferResource> comparison_result_readback_buffer) const
+    BufferHandle comparison_result_readback_buffer) const
 {
     BufferDescription comparison_result_buffer_desc{};
     comparison_result_buffer_desc.size = comparison_result_readback_buffer->get_size();
@@ -384,18 +385,18 @@ void RenderTestsRunner::add_texture_compare_pass(
             command.dispatch(group_count);
 
             command.transition_resource(
-                *comparison_result_buffer, BufferResourceState::UnorderedAccess, BufferResourceState::TransferSrc);
+                comparison_result_buffer, BufferResourceState::UnorderedAccess, BufferResourceState::TransferSrc);
 
-            command.copy_buffer_to_buffer(*comparison_result_buffer, *comparison_result_readback_buffer);
+            command.copy_buffer_to_buffer(comparison_result_buffer, comparison_result_readback_buffer);
 
             command.transition_resource(
-                *comparison_result_buffer, BufferResourceState::TransferSrc, BufferResourceState::UnorderedAccess);
+                comparison_result_buffer, BufferResourceState::TransferSrc, BufferResourceState::UnorderedAccess);
         });
 }
 
 void RenderTestsRunner::save_updated_reference_image(
     const RenderTest& render_test,
-    const Mizu::BufferResource& image_readback_buffer) const
+    Mizu::BufferHandle image_readback_buffer) const
 {
     const std::filesystem::path reference_image_path = get_reference_image_path(render_test);
 
@@ -408,7 +409,7 @@ void RenderTestsRunner::save_updated_reference_image(
     const uint32_t bytes_per_row = TEST_WIDTH * format_size;
     const uint32_t row_pitch = ((bytes_per_row + 255) / 256) * 256;
     const uint32_t components = get_image_format_num_components(TEST_IMAGE_FORMAT);
-    const uint8_t* data = image_readback_buffer.get_mapped_memory();
+    const uint8_t* data = image_readback_buffer->get_mapped_memory();
 
     if (data)
     {
@@ -418,12 +419,12 @@ void RenderTestsRunner::save_updated_reference_image(
 
 bool RenderTestsRunner::save_compare_images_result(
     const RenderTest& render_test,
-    const Mizu::BufferResource& image_readback_buffer,
-    const Mizu::BufferResource& result_readback_buffer) const
+    Mizu::BufferHandle image_readback_buffer,
+    Mizu::BufferHandle result_readback_buffer) const
 {
-    const size_t comparison_result_buffer_num = result_readback_buffer.get_size() / sizeof(float);
+    const size_t comparison_result_buffer_num = result_readback_buffer->get_size() / sizeof(float);
     const std::span<float> comparison_result_data = std::span{
-        reinterpret_cast<float*>(result_readback_buffer.get_mapped_memory()),
+        reinterpret_cast<float*>(result_readback_buffer->get_mapped_memory()),
         comparison_result_buffer_num,
     };
 
@@ -466,7 +467,7 @@ bool RenderTestsRunner::save_compare_images_result(
         const uint32_t bytes_per_row = TEST_WIDTH * format_size;
         const uint32_t row_pitch = ((bytes_per_row + 255) / 256) * 256;
         const uint32_t components = get_image_format_num_components(TEST_IMAGE_FORMAT);
-        const uint8_t* data = image_readback_buffer.get_mapped_memory();
+        const uint8_t* data = image_readback_buffer->get_mapped_memory();
 
         if (data)
         {

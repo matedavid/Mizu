@@ -69,8 +69,7 @@ Dx12AccelerationStructure::Dx12AccelerationStructure(AccelerationStructureDescri
     if (!m_description.name.empty())
         as_buffer_desc.name = std::format("{}_ASBuffer", m_description.name);
 
-    m_as_buffer = std::static_pointer_cast<Dx12BufferResource>(
-        Dx12Context.device->create_buffer(as_buffer_desc, HeapDomain::DeviceLocal));
+    m_as_buffer = Dx12Context.device->create_buffer(as_buffer_desc, HeapDomain::DeviceLocal);
 }
 
 Dx12AccelerationStructure::~Dx12AccelerationStructure() {}
@@ -96,10 +95,10 @@ void Dx12AccelerationStructure::build_blas(
 
     if (const auto* triangles_desc = desc.geometry.get_if<AccelerationStructureGeometry::TrianglesDescription>())
     {
-        MIZU_ASSERT(triangles_desc->vertex_buffer != nullptr, "vertex buffer is nullptr");
+        MIZU_ASSERT(triangles_desc->vertex_buffer.is_valid(), "vertex buffer is not valid");
 
         const Dx12BufferResource& native_vertex =
-            static_cast<const Dx12BufferResource&>(*triangles_desc->vertex_buffer);
+            Dx12Context.device->get_resources().get(triangles_desc->vertex_buffer);
 
         D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC geometry_triangles_desc{};
         geometry_triangles_desc.Transform3x4 = NULL;
@@ -114,10 +113,10 @@ void Dx12AccelerationStructure::build_blas(
         geometry_triangles_desc.IndexCount = 0;
         geometry_triangles_desc.IndexBuffer = 0;
 
-        if (triangles_desc->index_buffer != nullptr)
+        if (triangles_desc->index_buffer.is_valid())
         {
             const Dx12BufferResource& native_index =
-                static_cast<const Dx12BufferResource&>(*triangles_desc->index_buffer);
+                Dx12Context.device->get_resources().get(triangles_desc->index_buffer);
 
             geometry_triangles_desc.IndexFormat = get_dx12_index_format(triangles_desc->index_format);
             geometry_triangles_desc.IndexCount = triangles_desc->index_count;

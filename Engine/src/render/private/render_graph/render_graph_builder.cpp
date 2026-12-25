@@ -43,12 +43,12 @@ inline static bool render_graph_is_output_resource_usage(RenderGraphResourceUsag
 // RenderGraphPassResources
 //
 
-std::shared_ptr<BufferResource> RenderGraphPassResources::get_buffer(RenderGraphResource resource) const
+BufferHandle RenderGraphPassResources::get_buffer(RenderGraphResource resource) const
 {
     const auto it = m_buffer_map.find(resource);
     MIZU_ASSERT(it != m_buffer_map.end(), "No buffer with id {} found on RenderGraphPassResources", resource.id);
 
-    return it->second.resource.lock();
+    return it->second.resource;
 }
 
 std::shared_ptr<ImageResource> RenderGraphPassResources::get_image(RenderGraphResource resource) const
@@ -98,11 +98,11 @@ FramebufferAttachment RenderGraphPassResources::get_framebuffer_attachment(
 
 void RenderGraphPassResources::add_resource(
     RenderGraphResource resource,
-    std::weak_ptr<BufferResource> buffer,
+    BufferHandle buffer,
     RenderGraphResourceUsageBits usage)
 {
     BufferResourceUsage buffer_usage{};
-    buffer_usage.resource = std::move(buffer);
+    buffer_usage.resource = buffer;
     buffer_usage.usage = usage;
 
     m_buffer_map.insert({resource, buffer_usage});
@@ -441,7 +441,7 @@ RenderGraphResource RenderGraphBuilder::create_texture2d(
 }
 
 RenderGraphResource RenderGraphBuilder::register_external_buffer(
-    std::shared_ptr<BufferResource> buffer,
+    BufferHandle buffer,
     RenderGraphExternalBufferState state)
 {
     RenderGraphResource resource_ref{};
@@ -453,7 +453,7 @@ RenderGraphResource RenderGraphBuilder::register_external_buffer(
     resource_desc.external_index = m_external_resources.size();
 
     RenderGraphExternalResourceDescription& external_resource_desc = m_external_resources.emplace_back();
-    external_resource_desc.value = std::move(buffer);
+    external_resource_desc.value = buffer;
     external_resource_desc.state = std::move(state);
 
     return resource_ref;
@@ -506,8 +506,7 @@ const BufferDescription& RenderGraphBuilder::get_buffer_desc(RenderGraphResource
 
     if (desc.is_external())
     {
-        const BufferResource& buffer = *get_external_resource_desc(resource).buffer();
-        return buffer.get_description();
+        return get_external_resource_desc(resource).buffer()->get_description();
     }
 
     return std::get<BufferDescription>(desc.desc);
@@ -1034,7 +1033,7 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
 
     MIZU_PROFILE_ZONE_BEGIN_NAME(create_resources_ctx, "Create Resources");
 
-    std::unordered_map<RenderGraphResource, std::shared_ptr<BufferResource>> buffer_resources_map;
+    std::unordered_map<RenderGraphResource, BufferHandle> buffer_resources_map;
     buffer_resources_map.reserve(m_resources.size());
     std::unordered_map<RenderGraphResource, std::shared_ptr<ImageResource>> image_resources_map;
     image_resources_map.reserve(m_resources.size());
@@ -1160,7 +1159,7 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
         switch (resource_desc.type)
         {
         case RenderGraphResourceType::Buffer: {
-            const auto buffer = resource_registry.create_buffer(resource_desc.buffer(), heap, resource.offset);
+            const BufferHandle buffer = resource_registry.create_buffer(resource_desc.buffer(), heap, resource.offset);
             buffer_resources_map.insert({resource_desc.resource, buffer});
             break;
         }
@@ -1218,7 +1217,7 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
                     const auto& buffer = buffer_resources_map.at(resource_desc.resource);
                     pass_resources.add_resource(resource_desc.resource, buffer, access.usage);
 
-                    const BufferResource& buffer_resource = *pass_resources.get_buffer(resource_desc.resource);
+                    const BufferHandle buffer_resource = pass_resources.get_buffer(resource_desc.resource);
                     const std::optional<BufferTransitionCmd> acquire_cmd =
                         get_buffer_acquire_transition(batch, buffer_resource, access, batches, pass_to_batch);
 
@@ -1270,7 +1269,7 @@ void RenderGraphBuilder::compile(RenderGraph& graph, const RenderGraphBuilderCom
                 switch (resource_desc.type)
                 {
                 case RenderGraphResourceType::Buffer: {
-                    const BufferResource& buffer_resource = *pass_resources.get_buffer(resource_desc.resource);
+                    const BufferHandle buffer_resource = pass_resources.get_buffer(resource_desc.resource);
                     const std::optional<BufferTransitionCmd> release_cmd =
                         get_buffer_release_transition(batch, buffer_resource, access, batches, pass_to_batch);
 
@@ -1448,11 +1447,11 @@ template <typename ResourceT>
 struct RenderGraphTransitionTraits;
 
 template <>
-struct RenderGraphTransitionTraits<BufferResource>
+struct RenderGraphTransitionTraits<BufferHandle>
 {
     using StateType = BufferResourceState;
     using CmdType = BufferTransitionCmd;
-    using ResourceType = BufferResource;
+    using ResourceType = BufferHandle;
 
     static StateType convert_usage(RenderGraphResourceUsageBits usage, const ResourceType&)
     {
@@ -1720,23 +1719,23 @@ struct RenderGraphBuilderTransitionHelper
 
 std::optional<BufferTransitionCmd> RenderGraphBuilder::get_buffer_acquire_transition(
     CommandBufferBatch& batch,
-    const BufferResource& buffer,
+    BufferHandle buffer,
     const RenderGraphAccessRecord& access,
     std::span<const CommandBufferBatch> batches,
     std::span<const size_t> pass_to_batch)
 {
-    return RenderGraphBuilderTransitionHelper::get_resource_acquire_transition<BufferResource>(
+    return RenderGraphBuilderTransitionHelper::get_resource_acquire_transition<BufferHandle>(
         *this, batch, buffer, access, batches, pass_to_batch);
 }
 
 std::optional<BufferTransitionCmd> RenderGraphBuilder::get_buffer_release_transition(
     CommandBufferBatch& batch,
-    const BufferResource& buffer,
+    BufferHandle buffer,
     const RenderGraphAccessRecord& access,
     std::span<const CommandBufferBatch> batches,
     std::span<const size_t> pass_to_batch)
 {
-    return RenderGraphBuilderTransitionHelper::get_resource_release_transition<BufferResource>(
+    return RenderGraphBuilderTransitionHelper::get_resource_release_transition<BufferHandle>(
         *this, batch, buffer, access, batches, pass_to_batch);
 }
 

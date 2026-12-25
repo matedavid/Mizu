@@ -15,6 +15,7 @@
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
 #include "render_core/rhi/acceleration_structure.h"
+#include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/resource_view.h"
@@ -23,9 +24,7 @@ namespace Mizu
 {
 
 // Forward declarations
-class BufferResource;
 class ImageResource;
-enum class BufferResourceState;
 enum class ImageResourceState;
 struct RenderPassInfo;
 
@@ -69,7 +68,7 @@ struct ResourceTransitionInfo
 
 struct BufferTransitionInfo : public ResourceTransitionInfo
 {
-    const BufferResource& buffer;
+    BufferHandle buffer;
 
     BufferResourceState old_state;
     BufferResourceState new_state;
@@ -77,7 +76,7 @@ struct BufferTransitionInfo : public ResourceTransitionInfo
     size_t offset;
 
     BufferTransitionInfo(
-        const BufferResource& buffer_,
+        BufferHandle buffer_,
         BufferResourceState old_state_,
         BufferResourceState new_state_,
         size_t size_,
@@ -236,13 +235,10 @@ class MIZU_RENDER_CORE_API CommandBuffer
 
     virtual void bind_pipeline(PipelineHandle pipeline) = 0;
 
-    virtual void bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset = 0) = 0;
-    virtual void bind_index_buffer(
-        const BufferResource& index_buffer,
-        IndexBufferFormat format,
-        uint64_t offset = 0) = 0;
+    virtual void bind_vertex_buffer(BufferHandle vertex_buffer, uint64_t offset = 0) = 0;
+    virtual void bind_index_buffer(BufferHandle index_buffer, IndexBufferFormat format, uint64_t offset = 0) = 0;
 
-    void bind_index_buffer(const BufferResource& index_buffer, uint64_t offset = 0)
+    void bind_index_buffer(BufferHandle index_buffer, uint64_t offset = 0)
     {
         bind_index_buffer(index_buffer, IndexBufferFormat::UInt32, offset);
     }
@@ -259,25 +255,21 @@ class MIZU_RENDER_CORE_API CommandBuffer
         uint32_t instance_count = 1,
         uint32_t first_instance = 0) = 0;
 
-    virtual void draw_indirect(const BufferResource& buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
-        const = 0;
+    virtual void draw_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride) const = 0;
     virtual void draw_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const = 0;
 
-    virtual void draw_indexed_indirect(
-        const BufferResource& buffer,
-        uint64_t offset,
-        uint32_t draw_count,
-        uint32_t stride) const = 0;
+    virtual void draw_indexed_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
+        const = 0;
     virtual void draw_indexed_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const = 0;
@@ -291,10 +283,9 @@ class MIZU_RENDER_CORE_API CommandBuffer
     virtual void transition_resource(const AccelerationStructureTransitionInfo& info) const = 0;
     virtual void transition_resources(std::span<ResourceTransitionInfoT> infos) const = 0;
 
-    void transition_resource(const BufferResource& buffer, BufferResourceState old_state, BufferResourceState new_state)
-        const;
+    void transition_resource(BufferHandle buffer, BufferResourceState old_state, BufferResourceState new_state) const;
     void transition_resource(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         BufferResourceState old_state,
         BufferResourceState new_state,
         size_t size,
@@ -308,29 +299,27 @@ class MIZU_RENDER_CORE_API CommandBuffer
         ImageResourceState new_state,
         ImageResourceViewDescription view_desc) const;
 
-    virtual void copy_buffer_to_buffer(
-        const BufferResource& source,
-        const BufferResource& dest,
-        const CopyBufferToBufferInfo& info) const = 0;
+    virtual void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest, const CopyBufferToBufferInfo& info)
+        const = 0;
     virtual void copy_image_to_image(
         const ImageResource& source,
         const ImageResource& dest,
         const CopyImageToImageInfo& info) const = 0;
     virtual void copy_buffer_to_image(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         const ImageResource& image,
         const CopyBufferToImageInfo& info) const = 0;
     virtual void copy_image_to_buffer(
         const ImageResource& image,
-        const BufferResource& buffer,
+        BufferHandle buffer,
         const CopyImageToBufferInfo& info) const = 0;
 
-    void copy_buffer_to_buffer(const BufferResource& source, const BufferResource& dest) const;
+    void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest) const;
     void copy_image_to_image(const ImageResource& source, const ImageResource& dest) const;
-    void copy_buffer_to_image(const BufferResource& buffer, const ImageResource& image) const;
-    void copy_image_to_buffer(const ImageResource& image, const BufferResource& buffer) const;
+    void copy_buffer_to_image(BufferHandle buffer, const ImageResource& image) const;
+    void copy_image_to_buffer(const ImageResource& image, BufferHandle buffer) const;
 
-    virtual void build_blas(AccelerationStructureHandle blas, const BufferResource& scratch_buffer) const = 0;
+    virtual void build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const = 0;
     virtual void build_tlas(
         AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
@@ -344,8 +333,8 @@ class MIZU_RENDER_CORE_API CommandBuffer
 
     // The buffer must be in BufferResourceState::UnorderedAccess, and must have been created with both
     // BufferUsageBits::UnorderedAccess and BufferUsageBits::TransferDst.
-    virtual void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const = 0;
-    void fill_buffer(const BufferResource& buffer, uint32_t data) const;
+    virtual void fill_buffer(BufferHandle buffer, uint64_t size, uint64_t offset, uint32_t data) const = 0;
+    void fill_buffer(BufferHandle buffer, uint32_t data) const;
 
     virtual void begin_gpu_marker(std::string_view label) = 0;
     virtual void end_gpu_marker() = 0;

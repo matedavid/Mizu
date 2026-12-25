@@ -36,7 +36,7 @@ size_t RenderGraphResourceRegistry::ImageCacheKey::hash() const
         offset);
 }
 
-std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
+BufferHandle RenderGraphResourceRegistry::create_buffer(
     const BufferDescription& desc,
     GpuHeapHandle heap,
     uint64_t offset)
@@ -59,7 +59,7 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_buffer(desc, placement);
 
-        it = m_buffer_cache.insert({key, resource_info}).first;
+        it = m_buffer_cache.emplace(key, std::move(resource_info)).first;
     }
 
     it->second.frames_non_used = 0;
@@ -113,12 +113,7 @@ static void purge_resources(CacheT& cache, const PredicateT& should_purge)
 
         if (should_purge(key, info))
         {
-            MIZU_ASSERT(
-                info.resource.use_count() == 1,
-                "Resource should only be owned by the registry when purged, but it has {} references",
-                info.resource.use_count());
-
-            // The cache entry is the last owner, erasing it retires the resource
+            // The cache entry is the owner, erasing it destroys the resource
             it = cache.erase(it);
             continue;
         }

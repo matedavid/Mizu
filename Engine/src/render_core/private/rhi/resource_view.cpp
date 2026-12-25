@@ -11,9 +11,9 @@ namespace Mizu
 // BufferResourceView
 //
 
-BufferResourceView BufferResourceView::create(std::shared_ptr<BufferResource> buffer_)
+BufferResourceView BufferResourceView::create(BufferHandle buffer_)
 {
-    MIZU_ASSERT(buffer_ != nullptr, "Trying to pass nullptr");
+    MIZU_ASSERT(buffer_.is_valid(), "Trying to pass an invalid handle");
 
     const BufferResourceViewDescription view_desc = {
         .offset = 0,
@@ -24,27 +24,7 @@ BufferResourceView BufferResourceView::create(std::shared_ptr<BufferResource> bu
     return BufferResourceView::create(buffer_, view_desc);
 }
 
-BufferResourceView BufferResourceView::create(
-    std::shared_ptr<BufferResource> buffer_,
-    const BufferResourceViewDescription& desc_)
-{
-    return BufferResourceView(buffer_.get(), desc_);
-}
-
-BufferResourceView BufferResourceView::create(BufferResource* buffer_)
-{
-    MIZU_ASSERT(buffer_ != nullptr, "Trying to pass nullptr");
-
-    const BufferResourceViewDescription view_desc = {
-        .offset = 0,
-        .size = buffer_->get_size(),
-        .stride = buffer_->get_stride(),
-    };
-
-    return BufferResourceView::create(buffer_, view_desc);
-}
-
-BufferResourceView BufferResourceView::create(BufferResource* buffer_, const BufferResourceViewDescription& desc_)
+BufferResourceView BufferResourceView::create(BufferHandle buffer_, const BufferResourceViewDescription& desc_)
 {
     return BufferResourceView(buffer_, desc_);
 }

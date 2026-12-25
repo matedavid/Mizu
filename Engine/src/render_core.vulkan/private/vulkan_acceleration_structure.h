@@ -8,9 +8,6 @@
 namespace Mizu::Vulkan
 {
 
-// Forward declarations
-class VulkanBufferResource;
-
 class VulkanAccelerationStructure : public AccelerationStructure
 {
   public:
@@ -27,11 +24,11 @@ class VulkanAccelerationStructure : public AccelerationStructure
     VkBuildAccelerationStructureFlagsKHR get_flags() const { return m_flags; }
 
     VkAccelerationStructureKHR handle() const { return m_handle; }
-    std::shared_ptr<VulkanBufferResource> get_as_buffer() const { return m_as_buffer; }
+    BufferHandle get_as_buffer() const { return m_as_buffer; }
 
   private:
     VkAccelerationStructureKHR m_handle{VK_NULL_HANDLE};
-    std::shared_ptr<VulkanBufferResource> m_as_buffer{};
+    UniqueHandle<BufferResource> m_as_buffer{};
 
     VkAccelerationStructureGeometryKHR m_geometry{};
     VkAccelerationStructureBuildRangeInfoKHR m_build_range_info{};

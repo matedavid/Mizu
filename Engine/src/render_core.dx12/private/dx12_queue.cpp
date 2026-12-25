@@ -324,12 +324,12 @@ Dx12TileRegion to_dx12_tile_region(const SparseMipTailUnbind& unbind)
 
 ID3D12Resource* get_dx12_sparse_resource(const SparseBufferBind& op)
 {
-    return static_cast<const Dx12BufferResource&>(*op.buffer).handle();
+    return Dx12Context.device->get_resources().get(op.buffer).handle();
 }
 
 static ID3D12Resource* get_dx12_sparse_resource(const SparseBufferUnbind& op)
 {
-    return static_cast<const Dx12BufferResource&>(*op.buffer).handle();
+    return Dx12Context.device->get_resources().get(op.buffer).handle();
 }
 
 template <typename ImageOp>

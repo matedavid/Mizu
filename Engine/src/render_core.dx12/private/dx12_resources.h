@@ -4,6 +4,7 @@
 #include "render_core/rhi/handle_pool.h"
 
 #include "dx12_acceleration_structure.h"
+#include "dx12_buffer_resource.h"
 #include "dx12_command_buffer.h"
 #include "dx12_descriptors.h"
 #include "dx12_gpu_heap.h"
@@ -22,6 +23,7 @@ struct Dx12Resources
     // e.g. AccelerationStructure uses Buffer
     HandlePool<Dx12Fence, Fence> fences;
     HandlePool<Dx12GpuHeap, GpuHeap> gpu_heaps;
+    HandlePool<Dx12BufferResource, BufferResource> buffers;
     HandlePool<Dx12SamplerState, SamplerState> samplers;
     HandlePool<Dx12Shader, Shader> shaders;
     HandlePool<Dx12AccelerationStructure, AccelerationStructure> acceleration_structures;
@@ -34,6 +36,7 @@ struct Dx12Resources
     Dx12Resources(RetireQueue& retire_queue)
         : fences(retire_queue)
         , gpu_heaps(retire_queue)
+        , buffers(retire_queue)
         , samplers(retire_queue)
         , shaders(retire_queue)
         , acceleration_structures(retire_queue)
@@ -54,12 +57,14 @@ struct Dx12Resources
         check_leaks(acceleration_structures, "acceleration_structures");
         check_leaks(shaders, "shaders");
         check_leaks(samplers, "samplers");
+        check_leaks(buffers, "buffers");
         check_leaks(gpu_heaps, "gpu_heaps");
         check_leaks(fences, "fences");
     }
 
     Dx12Fence& get(FenceHandle handle) { return fences.get(handle); }
     Dx12GpuHeap& get(GpuHeapHandle handle) { return gpu_heaps.get(handle); }
+    Dx12BufferResource& get(BufferHandle handle) { return buffers.get(handle); }
     Dx12SamplerState& get(SamplerHandle handle) { return samplers.get(handle); }
     Dx12Shader& get(ShaderHandle handle) { return shaders.get(handle); }
     Dx12AccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }

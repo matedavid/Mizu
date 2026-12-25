@@ -204,9 +204,9 @@ class DrawListSystem
         FrameAllocation buckets{};
         FrameAllocation mesh_lod_tables{};
 
-        BufferResource* resolved_indirect_commands_buffer = nullptr;
-        BufferResource* resolved_count_buffer = nullptr;
-        BufferResource* resolved_draw_data_buffer = nullptr;
+        BufferHandle resolved_indirect_commands_buffer{};
+        BufferHandle resolved_count_buffer{};
+        BufferHandle resolved_draw_data_buffer{};
     };
 
     GpuResources m_gpu_resources{};

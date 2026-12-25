@@ -121,7 +121,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
                 view.desc.offset,
                 VulkanContext.device->get_properties().alignments.min_raw_buffer_offset);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_srv(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};
@@ -141,7 +141,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
                 view.desc.offset,
                 VulkanContext.device->get_properties().alignments.min_raw_buffer_offset);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_uav(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};
@@ -155,7 +155,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::ConstantBuffer: {
             const BufferResourceView& view = std::get<BufferResourceView>(w.value);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_cbv(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};

@@ -141,8 +141,8 @@ class MeshStreamingPool
 
     ResourceBacking get_backing() const { return m_backing; }
 
-    const std::shared_ptr<BufferResource>& get_vertex_buffer() const { return m_vertex_buffer; }
-    const std::shared_ptr<BufferResource>& get_index_buffer() const { return m_index_buffer; }
+    BufferHandle get_vertex_buffer() const { return m_vertex_buffer; }
+    BufferHandle get_index_buffer() const { return m_index_buffer; }
 
     MeshStreamingPoolStatistics get_vertex_statistics() const;
     MeshStreamingPoolStatistics get_index_statistics() const;
@@ -154,8 +154,8 @@ class MeshStreamingPool
 
     ResourceBacking m_backing = ResourceBacking::Placed;
 
-    std::shared_ptr<BufferResource> m_vertex_buffer = nullptr;
-    std::shared_ptr<BufferResource> m_index_buffer = nullptr;
+    UniqueHandle<BufferResource> m_vertex_buffer{};
+    UniqueHandle<BufferResource> m_index_buffer{};
 
     BufferRangeAllocator m_vertex_allocator;
     BufferRangeAllocator m_index_allocator;
@@ -226,7 +226,7 @@ class MeshStreamingPool
 
     struct SparsePageTable
     {
-        BufferResource* buffer = nullptr;
+        BufferHandle buffer{};
         std::vector<PageSlot> slots{};
 
         uint32_t num_bound_pages = 0;

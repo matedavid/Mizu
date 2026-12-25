@@ -102,7 +102,7 @@ static void add_buffer_view_handle(
     MIZU_ASSERT(std::holds_alternative<BufferResourceView>(write.value), "Invalid variant value");
     const BufferResourceView& view = std::get<BufferResourceView>(write.value);
 
-    const Dx12BufferResource& native_buffer = static_cast<const Dx12BufferResource&>(*view.buffer);
+    const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(view.buffer);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE handle =
         resource_allocation.descriptor_heap->get_cpu_descriptor_handle(resource_allocation.offset + offset);
@@ -170,7 +170,8 @@ static void add_acceleration_structure_handle(
     srv_desc.Format = DXGI_FORMAT_UNKNOWN;
     srv_desc.ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE;
     srv_desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srv_desc.RaytracingAccelerationStructure.Location = native_as.get_as_buffer()->handle()->GetGPUVirtualAddress();
+    srv_desc.RaytracingAccelerationStructure.Location =
+        Dx12Context.device->get_resources().get(native_as.get_as_buffer()).handle()->GetGPUVirtualAddress();
 
     Dx12Context.device->handle()->CreateShaderResourceView(nullptr, &srv_desc, handle);
 }

@@ -1,21 +1,20 @@
 #include "render_core/rhi/command_buffer.h"
 
-#include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/image_resource.h"
 
 namespace Mizu
 {
 
 void CommandBuffer::transition_resource(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     BufferResourceState old_state,
     BufferResourceState new_state) const
 {
-    transition_resource(buffer, old_state, new_state, buffer.get_size(), 0);
+    transition_resource(buffer, old_state, new_state, buffer->get_size(), 0);
 }
 
 void CommandBuffer::transition_resource(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     BufferResourceState old_state,
     BufferResourceState new_state,
     size_t size,
@@ -69,10 +68,10 @@ void CommandBuffer::transition_resource(
     transition_resource(transition_info);
 }
 
-void CommandBuffer::copy_buffer_to_buffer(const BufferResource& source, const BufferResource& dest) const
+void CommandBuffer::copy_buffer_to_buffer(BufferHandle source, BufferHandle dest) const
 {
     const CopyBufferToBufferInfo info{
-        .size = source.get_size(),
+        .size = source->get_size(),
         .src_offset = 0,
         .dst_offset = 0,
     };
@@ -103,7 +102,7 @@ void CommandBuffer::copy_image_to_image(const ImageResource& source, const Image
     copy_image_to_image(source, dest, info);
 }
 
-void CommandBuffer::copy_buffer_to_image(const BufferResource& buffer, const ImageResource& image) const
+void CommandBuffer::copy_buffer_to_image(BufferHandle buffer, const ImageResource& image) const
 {
     const CopyBufferToImageInfo info{
         .buffer_offset = 0,
@@ -122,7 +121,7 @@ void CommandBuffer::copy_buffer_to_image(const BufferResource& buffer, const Ima
     copy_buffer_to_image(buffer, image, info);
 }
 
-void CommandBuffer::copy_image_to_buffer(const ImageResource& image, const BufferResource& buffer) const
+void CommandBuffer::copy_image_to_buffer(const ImageResource& image, BufferHandle buffer) const
 {
     const CopyImageToBufferInfo info{
         .buffer_offset = 0,
@@ -141,9 +140,9 @@ void CommandBuffer::copy_image_to_buffer(const ImageResource& image, const Buffe
     copy_image_to_buffer(image, buffer, info);
 }
 
-void CommandBuffer::fill_buffer(const BufferResource& buffer, uint32_t data) const
+void CommandBuffer::fill_buffer(BufferHandle buffer, uint32_t data) const
 {
-    fill_buffer(buffer, buffer.get_size(), 0, data);
+    fill_buffer(buffer, buffer->get_size(), 0, data);
 }
 
 } // namespace Mizu

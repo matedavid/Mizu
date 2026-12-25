@@ -7,9 +7,6 @@
 namespace Mizu::Vulkan
 {
 
-// Forward declarations
-class VulkanBufferResource;
-
 class VulkanPipeline : public Pipeline
 {
   public:
@@ -44,7 +41,7 @@ class VulkanPipeline : public Pipeline
     std::optional<PushConstantItem> m_push_constant_info;
 
     // RayTracingPipeline Specific
-    std::shared_ptr<VulkanBufferResource> m_sbt_buffer;
+    UniqueHandle<BufferResource> m_sbt_buffer;
     VkStridedDeviceAddressRegionKHR m_ray_generation_region{};
     VkStridedDeviceAddressRegionKHR m_miss_region{};
     VkStridedDeviceAddressRegionKHR m_hit_region{};

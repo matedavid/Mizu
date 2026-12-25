@@ -19,10 +19,10 @@ class Dx12AccelerationStructure : public AccelerationStructure
 
     const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& get_inputs() const { return m_inputs; }
 
-    std::shared_ptr<Dx12BufferResource> get_as_buffer() const { return m_as_buffer; }
+    BufferHandle get_as_buffer() const { return m_as_buffer; }
 
   private:
-    std::shared_ptr<Dx12BufferResource> m_as_buffer{};
+    UniqueHandle<BufferResource> m_as_buffer{};
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS m_inputs{};
     D3D12_RAYTRACING_GEOMETRY_DESC m_geometry_desc{};

@@ -18,7 +18,7 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
   public:
     RenderGraphResourceRegistry() = default;
 
-    std::shared_ptr<BufferResource> create_buffer(const BufferDescription& desc, GpuHeapHandle heap, uint64_t offset);
+    BufferHandle create_buffer(const BufferDescription& desc, GpuHeapHandle heap, uint64_t offset);
     std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, GpuHeapHandle heap, uint64_t offset);
 
     void purge();
@@ -33,7 +33,7 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
 
     struct BufferResourceInfo : ResourceInfo
     {
-        std::shared_ptr<BufferResource> resource;
+        UniqueHandle<BufferResource> resource;
     };
 
     struct ImageResourceInfo : ResourceInfo

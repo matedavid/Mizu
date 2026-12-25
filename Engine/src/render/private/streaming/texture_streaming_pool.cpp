@@ -360,7 +360,7 @@ static void record_staged_mips_upload(
             .image_extent = {layout.dims.x, layout.dims.y, metadata.depth},
         };
 
-        command.copy_buffer_to_image(*frame_allocator.get_buffer(), texture, info);
+        command.copy_buffer_to_image(frame_allocator.get_buffer(), texture, info);
     }
 }
 

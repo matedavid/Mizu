@@ -128,7 +128,7 @@ struct RenderGraphResourceDescription
 struct RenderGraphExternalResourceDescription
 {
     using ExternalResourceValueT =
-        std::variant<std::shared_ptr<BufferResource>, std::shared_ptr<ImageResource>, AccelerationStructureHandle>;
+        std::variant<BufferHandle, std::shared_ptr<ImageResource>, AccelerationStructureHandle>;
 
     using ExternalResourceStateT = std::
         variant<RenderGraphExternalBufferState, RenderGraphExternalImageState, RenderGraphExternalAccelStructState>;
@@ -152,10 +152,7 @@ struct RenderGraphExternalResourceDescription
         return std::get<_state_type>(state);                                                                    \
     }
 
-    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(
-        buffer,
-        std::shared_ptr<BufferResource>,
-        RenderGraphExternalBufferState);
+    MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(buffer, BufferHandle, RenderGraphExternalBufferState);
     MIZU_IMPLEMENT_RENDER_GRAPH_EXTERNAL_RESOURCE_DESC_GETTER(
         image,
         std::shared_ptr<ImageResource>,
@@ -207,7 +204,7 @@ static constexpr size_t RENDER_GRAPH_MAX_PASS_DEPENDENCIES = 20;
 
 struct BufferTransitionCmd
 {
-    const BufferResource& resource;
+    BufferHandle resource;
     BufferResourceState initial;
     BufferResourceState final;
 
@@ -215,7 +212,7 @@ struct BufferTransitionCmd
     std::optional<CommandBufferType> dst_queue_type;
     ResourceTransitionMode transition_mode;
 
-    BufferTransitionCmd(const BufferResource& resource_, BufferResourceState initial_, BufferResourceState final_)
+    BufferTransitionCmd(BufferHandle resource_, BufferResourceState initial_, BufferResourceState final_)
         : resource(resource_)
         , initial(initial_)
         , final(final_)
@@ -226,7 +223,7 @@ struct BufferTransitionCmd
     }
 
     BufferTransitionCmd(
-        const BufferResource& resource_,
+        BufferHandle resource_,
         BufferResourceState initial_,
         BufferResourceState final_,
         std::optional<CommandBufferType> src_queue_type_,
@@ -368,7 +365,7 @@ struct CommandBufferBatch
 class MIZU_RENDER_API RenderGraphPassResources
 {
   public:
-    std::shared_ptr<BufferResource> get_buffer(RenderGraphResource resource) const;
+    BufferHandle get_buffer(RenderGraphResource resource) const;
     std::shared_ptr<ImageResource> get_image(RenderGraphResource resource) const;
     AccelerationStructureHandle get_acceleration_structure(RenderGraphResource resource) const;
 
@@ -379,10 +376,7 @@ class MIZU_RENDER_API RenderGraphPassResources
         glm::vec4 clear_value = glm::vec4(0.0f)) const;
 
   private:
-    void add_resource(
-        RenderGraphResource resource,
-        std::weak_ptr<BufferResource> buffer,
-        RenderGraphResourceUsageBits usage);
+    void add_resource(RenderGraphResource resource, BufferHandle buffer, RenderGraphResourceUsageBits usage);
     void add_resource(
         RenderGraphResource resource,
         std::weak_ptr<ImageResource> image,
@@ -394,7 +388,7 @@ class MIZU_RENDER_API RenderGraphPassResources
 
     struct BufferResourceUsage
     {
-        std::weak_ptr<BufferResource> resource;
+        BufferHandle resource;
         RenderGraphResourceUsageBits usage;
     };
 
@@ -528,9 +522,7 @@ class MIZU_RENDER_API RenderGraphBuilder
     RenderGraphResource create_texture(ImageDescription desc);
     RenderGraphResource create_texture2d(uint32_t width, uint32_t height, ImageFormat format, std::string name);
 
-    RenderGraphResource register_external_buffer(
-        std::shared_ptr<BufferResource> buffer,
-        RenderGraphExternalBufferState state);
+    RenderGraphResource register_external_buffer(BufferHandle buffer, RenderGraphExternalBufferState state);
     RenderGraphResource register_external_texture(
         std::shared_ptr<ImageResource> image,
         RenderGraphExternalImageState state);
@@ -576,13 +568,13 @@ class MIZU_RENDER_API RenderGraphBuilder
 
     std::optional<BufferTransitionCmd> get_buffer_acquire_transition(
         CommandBufferBatch& batch,
-        const BufferResource& buffer,
+        BufferHandle buffer,
         const RenderGraphAccessRecord& access,
         std::span<const CommandBufferBatch> batches,
         std::span<const size_t> pass_to_batch);
     std::optional<BufferTransitionCmd> get_buffer_release_transition(
         CommandBufferBatch& batch,
-        const BufferResource& buffer,
+        BufferHandle buffer,
         const RenderGraphAccessRecord& access,
         std::span<const CommandBufferBatch> batches,
         std::span<const size_t> pass_to_batch);

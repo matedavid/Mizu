@@ -62,14 +62,13 @@ class RenderTestsRunner
         Mizu::RenderGraphBuilder& builder,
         Mizu::RenderGraphResource pending_texture,
         Mizu::RenderGraphResource reference_texture,
-        std::shared_ptr<Mizu::BufferResource> comparison_result_readback_buffer) const;
+        Mizu::BufferHandle comparison_result_readback_buffer) const;
 
-    void save_updated_reference_image(const RenderTest& render_test, const Mizu::BufferResource& image_readback_buffer)
-        const;
+    void save_updated_reference_image(const RenderTest& render_test, Mizu::BufferHandle image_readback_buffer) const;
     bool save_compare_images_result(
         const RenderTest& render_test,
-        const Mizu::BufferResource& image_readback_buffer,
-        const Mizu::BufferResource& result_readback_buffer) const;
+        Mizu::BufferHandle image_readback_buffer,
+        Mizu::BufferHandle result_readback_buffer) const;
 
     void save_image_to_disk(
         std::string_view filename,

@@ -435,7 +435,7 @@ void ImGuiRenderModule::build_render_graph(
                 });
 
                 command.draw_indirect(
-                    *frame_allocator.get_buffer(),
+                    frame_allocator.get_buffer(),
                     data.indirect_alloc.view.desc.offset,
                     static_cast<uint32_t>(m_draw_commands.size()),
                     sizeof(DrawIndirectCommand));
@@ -601,7 +601,7 @@ void ImGuiRenderModule::record_pending_texture_ops(CommandBuffer& command, Frame
             .image_extent = {op.size.x, op.size.y, 1},
         };
 
-        command.copy_buffer_to_image(*frame_allocator.get_buffer(), image, info);
+        command.copy_buffer_to_image(frame_allocator.get_buffer(), image, info);
 
         command.transition_resource(image, ImageResourceState::TransferDst, ImageResourceState::ShaderReadOnly);
     }

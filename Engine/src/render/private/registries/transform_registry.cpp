@@ -102,7 +102,7 @@ void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, 
             MIZU_END_DESCRIPTOR_SET_LAYOUT()
             // clang-format on
 
-            const std::shared_ptr<BufferResource>& transform_buffer = resources.get_buffer(info.transform_buffer);
+            const BufferHandle transform_buffer = resources.get_buffer(info.transform_buffer);
 
             const std::array writes = {
                 WriteDescriptor::StructuredBufferSrv(0, transform_info_buffer_allocation.view),
@@ -284,7 +284,7 @@ void transform_registry_add_transform_publish_pass(RenderGraphBuilder& builder, 
     s_transform_registry->add_transform_publish_pass(builder, linear_allocator);
 }
 
-std::shared_ptr<BufferResource> transform_registry_get_transform_info_buffer()
+BufferHandle transform_registry_get_transform_info_buffer()
 {
     MIZU_ASSERT(s_transform_registry != nullptr, "TransformRegistry is not initialized");
     return s_transform_registry->get_transform_info_buffer();

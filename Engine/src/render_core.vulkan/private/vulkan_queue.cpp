@@ -426,7 +426,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseMemoryBind& bind = buffer_binds.emplace_back(to_vulkan_bind(op));
         buffer_infos.push_back(
             VkSparseBufferMemoryBindInfo{
-                .buffer = static_cast<const VulkanBufferResource&>(*op.buffer).handle(),
+                .buffer = VulkanContext.device->get_resources().get(op.buffer).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });

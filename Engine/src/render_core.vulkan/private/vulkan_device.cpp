@@ -1010,11 +1010,9 @@ void VulkanDevice::wait_idle() const
 // Creation functions
 //
 
-std::shared_ptr<BufferResource> VulkanDevice::create_buffer(
-    const BufferDescription& desc,
-    const MemoryPlacement& placement) const
+BufferHandle VulkanDevice::create_buffer(const BufferDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<VulkanBufferResource>(desc, placement);
+    return m_resources->buffers.create(desc, std::move(memory));
 }
 
 std::shared_ptr<ImageResource> VulkanDevice::create_image(
@@ -1024,9 +1022,9 @@ std::shared_ptr<ImageResource> VulkanDevice::create_image(
     return std::make_shared<VulkanImageResource>(desc, placement);
 }
 
-std::shared_ptr<BufferResource> VulkanDevice::create_sparse_buffer(const BufferDescription& desc) const
+BufferHandle VulkanDevice::create_sparse_buffer(const BufferDescription& desc)
 {
-    return std::make_shared<VulkanBufferResource>(desc, VulkanBufferResource::Sparse);
+    return m_resources->buffers.create(desc, VulkanBufferResource::Sparse);
 }
 
 std::shared_ptr<ImageResource> VulkanDevice::create_sparse_image(const ImageDescription& desc) const

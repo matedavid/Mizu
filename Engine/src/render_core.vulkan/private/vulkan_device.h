@@ -64,12 +64,11 @@ class VulkanDevice : public Device
     using Device::create_buffer;
     using Device::create_image;
 
-    std::shared_ptr<BufferResource> create_buffer(const BufferDescription& desc, const MemoryPlacement& placement)
-        const override;
+    BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) override;
     std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
         const override;
 
-    std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const override;
+    BufferHandle create_sparse_buffer(const BufferDescription& desc) override;
     std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const override;
 
     AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) override;
