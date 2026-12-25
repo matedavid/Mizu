@@ -8,7 +8,6 @@
 #include "asset/asset_loader.h"
 #include "asset/asset_metadata.h"
 #include "base/debug/assert.h"
-#include "base/utils/hash.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/image_resource.h"
@@ -26,13 +25,9 @@ namespace
 
 constexpr uint32_t DEFAULT_TEXTURE_SLOT = 0;
 
-TextureStreamingHandle get_streaming_handle(
-    uint64_t identifier,
-    MaterialAssetHandle material,
-    TextureAssetHandle texture,
-    uint64_t i)
+TextureStreamingHandle get_streaming_handle(uint64_t identifier, uint32_t texture_index)
 {
-    return hash_compute(identifier, material.get_id(), texture.get_id(), i);
+    return identifier * MAX_TEXTURES_PER_MATERIAL + texture_index;
 }
 
 } // namespace
@@ -193,7 +188,7 @@ void MaterialSystem::register_material(
     {
         const TextureAssetHandle texture_handle = material_metadata.texture_handles[i];
         m_texture_streaming_manager.add_usage({
-            .streaming_handle = get_streaming_handle(identifier, handle, texture_handle, i),
+            .streaming_handle = get_streaming_handle(identifier, i),
             .texture_handle = texture_handle,
             .transform_handle = transform_handle,
             .aabb = mesh_metadata.bounding_box,
@@ -222,8 +217,7 @@ void MaterialSystem::unregister_material(MaterialAssetHandle handle, uint64_t id
 
     for (uint32_t i = 0; i < metadata.num_textures; ++i)
     {
-        const TextureAssetHandle texture_handle = metadata.texture_handles[i];
-        m_texture_streaming_manager.remove_usage(get_streaming_handle(identifier, handle, texture_handle, i));
+        m_texture_streaming_manager.remove_usage(get_streaming_handle(identifier, i));
     }
 
     material_it->second.refcount -= 1;

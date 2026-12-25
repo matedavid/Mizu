@@ -141,7 +141,7 @@ class TextureStreamingManager : public IStreamingManager
         uint64_t staging_size_bytes;
     };
 
-    void refresh(TextureAssetHandle handle, const StreamingContext& context);
+    bool refresh(TextureAssetHandle handle, const StreamingContext& context);
     std::optional<EvaluateResult> evaluate(
         TextureAssetHandle handle,
         const TextureEntry& entry,

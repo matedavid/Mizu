@@ -151,7 +151,7 @@ class MeshStreamingManager : public IStreamingManager
         uint64_t staging_size_bytes;
     };
 
-    void refresh(MeshAssetHandle handle, const StreamingContext& context);
+    bool refresh(MeshAssetHandle handle, const StreamingContext& context);
     std::optional<EvaluateResult> evaluate(
         const MeshEntry& entry,
         const StreamingContext& context,

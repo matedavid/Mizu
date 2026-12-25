@@ -36,6 +36,20 @@ static uint32_t viewport_float_to_uint(float relative, uint32_t absolute)
     return static_cast<uint32_t>(std::round(relative * static_cast<float>(absolute)));
 }
 
+struct ViewportRange
+{
+    uint32_t offset;
+    uint32_t size;
+};
+
+static ViewportRange get_viewport_range(float offset, float extent, uint32_t output_size)
+{
+    const uint32_t size = std::clamp(viewport_float_to_uint(extent, output_size), 1u, output_size);
+    const uint32_t start = std::min(viewport_float_to_uint(offset, output_size), output_size - size);
+
+    return {.offset = start, .size = size};
+}
+
 bool SceneRenderer::init()
 {
     m_module_container.add_module<CascadedShadowModule>();
@@ -159,13 +173,17 @@ void SceneRenderer::build_render_graph(
         RenderGraphBlackboard view_blackboard{blackboard};
 
         const ImageDescription& frame_output_desc = builder.get_image_desc(frame_data.output_texture);
+        const ViewportRange range_x = get_viewport_range(viewport.offset.x, viewport.extent.x, frame_output_desc.width);
+        const ViewportRange range_y =
+            get_viewport_range(viewport.offset.y, viewport.extent.y, frame_output_desc.height);
+
         RenderViewData& view_data = view_blackboard.add<RenderViewData>({
             .data = entry,
             .render_settings = view_info.render_settings,
-            .width = viewport_float_to_uint(viewport.extent.x, frame_output_desc.width),
-            .height = viewport_float_to_uint(viewport.extent.y, frame_output_desc.height),
-            .offsetx = viewport_float_to_uint(viewport.offset.x, frame_output_desc.width),
-            .offsety = viewport_float_to_uint(viewport.offset.y, frame_output_desc.height),
+            .width = range_x.size,
+            .height = range_y.size,
+            .offsetx = range_x.offset,
+            .offsety = range_y.offset,
             .layer = entry.layer,
             .view_id = view_id,
             .camera_allocation = camera_allocation,
@@ -274,25 +292,15 @@ void SceneRenderer::add_views_composition_pass(
                 const RenderViewInfo& view_info = m_render_views[view_id];
                 const ViewportRect& viewport = view_info.entry->viewport;
 
-                const uint32_t dest_width = output_texture->get_width();
-                const uint32_t dest_height = output_texture->get_height();
-
-                const glm::uvec3 dest_offset{
-                    viewport_float_to_uint(viewport.offset.x, dest_width),
-                    viewport_float_to_uint(viewport.offset.y, dest_height),
-                    0u,
-                };
-
-                const glm::uvec3 extent{
-                    std::min(source_texture->get_width(), dest_width - std::min(dest_offset.x, dest_width)),
-                    std::min(source_texture->get_height(), dest_height - std::min(dest_offset.y, dest_height)),
-                    1u,
-                };
+                const ViewportRange range_x =
+                    get_viewport_range(viewport.offset.x, viewport.extent.x, output_texture->get_width());
+                const ViewportRange range_y =
+                    get_viewport_range(viewport.offset.y, viewport.extent.y, output_texture->get_height());
 
                 const CopyImageToImageInfo info{
                     .source_offset = glm::uvec3{0},
-                    .dest_offset = dest_offset,
-                    .extent = extent,
+                    .dest_offset = glm::uvec3{range_x.offset, range_y.offset, 0u},
+                    .extent = glm::uvec3{range_x.size, range_y.size, 1u},
                 };
 
                 command.copy_image_to_image(source_texture, output_texture, info);
