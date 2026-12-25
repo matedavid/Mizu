@@ -36,7 +36,7 @@ class SwapchainManager
     bool acquire_next_image();
     void present(const SyncPoint& rendering_done);
 
-    std::shared_ptr<ImageResource> get_current_image() const;
+    ImageHandle get_current_image() const;
     const SyncPoint& get_image_ready() const { return m_image_ready; }
 
   private:

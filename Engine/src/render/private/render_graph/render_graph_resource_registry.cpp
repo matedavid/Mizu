@@ -67,10 +67,7 @@ BufferHandle RenderGraphResourceRegistry::create_buffer(
     return it->second.resource;
 }
 
-std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
-    const ImageDescription& desc,
-    GpuHeapHandle heap,
-    uint64_t offset)
+ImageHandle RenderGraphResourceRegistry::create_image(const ImageDescription& desc, GpuHeapHandle heap, uint64_t offset)
 {
     const MemoryPlacement placement{.heap = heap, .offset = offset};
     const ImageCacheKey key{
@@ -96,7 +93,7 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_image(desc, placement);
 
-        it = m_image_cache.insert({key, resource_info}).first;
+        it = m_image_cache.emplace(key, std::move(resource_info)).first;
     }
 
     it->second.frames_non_used = 0;

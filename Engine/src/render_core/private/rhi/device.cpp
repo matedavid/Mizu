@@ -85,7 +85,7 @@ BufferHandle Device::create_buffer(const BufferDescription& desc, HeapDomain dom
     return get_default_allocator().create_buffer(desc, domain);
 }
 
-std::shared_ptr<ImageResource> Device::create_image(const ImageDescription& desc, HeapDomain domain) const
+ImageHandle Device::create_image(const ImageDescription& desc, HeapDomain domain)
 {
     return get_default_allocator().create_image(desc, domain);
 }

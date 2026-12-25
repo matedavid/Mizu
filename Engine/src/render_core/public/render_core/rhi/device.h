@@ -150,16 +150,13 @@ class MIZU_RENDER_CORE_API Device
     // Resources
 
     virtual BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) = 0;
-    virtual std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-        const = 0;
+    virtual ImageHandle create_image(const ImageDescription& desc, ResourceMemory memory) = 0;
 
     virtual BufferHandle create_sparse_buffer(const BufferDescription& desc) = 0;
-    virtual std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const = 0;
+    virtual ImageHandle create_sparse_image(const ImageDescription& desc) = 0;
 
     BufferHandle create_buffer(const BufferDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
-    std::shared_ptr<ImageResource> create_image(
-        const ImageDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal) const;
+    ImageHandle create_image(const ImageDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
 
     virtual AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) = 0;
 

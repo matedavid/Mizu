@@ -57,7 +57,7 @@ void SwapchainManager::present(const SyncPoint& rendering_done)
     m_swapchain->present(rendering_done);
 }
 
-std::shared_ptr<ImageResource> SwapchainManager::get_current_image() const
+ImageHandle SwapchainManager::get_current_image() const
 {
     return m_swapchain->get_image(m_image_idx);
 }

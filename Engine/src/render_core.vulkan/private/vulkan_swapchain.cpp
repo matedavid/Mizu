@@ -144,7 +144,7 @@ void VulkanSwapchain::present(const SyncPoint& rendering_done)
     }
 }
 
-std::shared_ptr<ImageResource> VulkanSwapchain::get_image(uint32_t idx) const
+ImageHandle VulkanSwapchain::get_image(uint32_t idx) const
 {
     MIZU_ASSERT(
         idx < m_images.size(), "idx is bigger than the number of swapchain images ({} >= {})", idx, m_images.size());
@@ -234,7 +234,7 @@ void VulkanSwapchain::retrieve_swapchain_images()
     {
         VK_DEBUG_SET_OBJECT_NAME(images[i], VK_OBJECT_TYPE_IMAGE, "SwapchainImage");
 
-        const auto image = std::make_shared<VulkanImageResource>(
+        const ImageHandle image = VulkanContext.device->get_resources().images.create(
             m_swapchain_info.extent.width,
             m_swapchain_info.extent.height,
             m_description.format,
@@ -242,7 +242,7 @@ void VulkanSwapchain::retrieve_swapchain_images()
             ImageFlagBits::MutableFormat,
             images[i],
             false);
-        m_images.push_back(image);
+        m_images.emplace_back(image);
     }
 }
 
@@ -270,7 +270,11 @@ bool VulkanSwapchain::recreate()
 
 void VulkanSwapchain::cleanup()
 {
-    // In vulkan, images are owned by swapchain, so no need to release them
+    // In vulkan, images are owned by swapchain, so this only destroys their views
+    for (UniqueHandle<ImageResource>& image : m_images)
+    {
+        VulkanContext.device->destroy_immediate(image.release());
+    }
     m_images.clear();
 
     vkDestroySwapchainKHR(VulkanContext.device->handle(), m_swapchain, nullptr);

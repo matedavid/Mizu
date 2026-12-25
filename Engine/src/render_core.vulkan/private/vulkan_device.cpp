@@ -1015,11 +1015,9 @@ BufferHandle VulkanDevice::create_buffer(const BufferDescription& desc, Resource
     return m_resources->buffers.create(desc, std::move(memory));
 }
 
-std::shared_ptr<ImageResource> VulkanDevice::create_image(
-    const ImageDescription& desc,
-    const MemoryPlacement& placement) const
+ImageHandle VulkanDevice::create_image(const ImageDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<VulkanImageResource>(desc, placement);
+    return m_resources->images.create(desc, std::move(memory));
 }
 
 BufferHandle VulkanDevice::create_sparse_buffer(const BufferDescription& desc)
@@ -1027,9 +1025,9 @@ BufferHandle VulkanDevice::create_sparse_buffer(const BufferDescription& desc)
     return m_resources->buffers.create(desc, VulkanBufferResource::Sparse);
 }
 
-std::shared_ptr<ImageResource> VulkanDevice::create_sparse_image(const ImageDescription& desc) const
+ImageHandle VulkanDevice::create_sparse_image(const ImageDescription& desc)
 {
-    return std::make_shared<VulkanImageResource>(desc, VulkanImageResource::Sparse);
+    return m_resources->images.create(desc, VulkanImageResource::Sparse);
 }
 
 AccelerationStructureHandle VulkanDevice::create_acceleration_structure(const AccelerationStructureDescription& desc)

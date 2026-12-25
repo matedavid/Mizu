@@ -133,7 +133,7 @@ static void add_image_view_handle(
     MIZU_ASSERT(std::holds_alternative<ImageResourceView>(write.value), "Invalid variant value");
     const ImageResourceView& view = std::get<ImageResourceView>(write.value);
 
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(*view.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(view.image);
 
     const D3D12_CPU_DESCRIPTOR_HANDLE handle =
         resource_allocation.descriptor_heap->get_cpu_descriptor_handle(resource_allocation.offset + offset);

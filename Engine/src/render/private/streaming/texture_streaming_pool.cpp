@@ -121,7 +121,7 @@ void TextureStreamingPool::register_texture(TextureAssetHandle handle, const Tex
         }
     }
 
-    m_texture_entry_map.emplace(handle, entry);
+    m_texture_entry_map.emplace(handle, std::move(entry));
 }
 
 void TextureStreamingPool::unregister_texture(TextureAssetHandle handle)
@@ -297,7 +297,7 @@ static std::vector<MipUploadLayout> compute_mips_upload_layout(
 }
 
 static void record_staged_mips_upload(
-    ImageResource& texture,
+    ImageHandle texture,
     const TextureAssetMetadata& metadata,
     const TextureUploadData& upload,
     uint8_t texture_first_mip,
@@ -365,8 +365,8 @@ static void record_staged_mips_upload(
 }
 
 static void record_placed_gpu_upload(
-    ImageResource& new_texture,
-    ImageResource* old_texture,
+    ImageHandle new_texture,
+    ImageHandle old_texture,
     const TextureAssetMetadata& metadata,
     const TextureUploadData& upload,
     CommandBuffer& command,
@@ -376,9 +376,9 @@ static void record_placed_gpu_upload(
 
     command.transition_resource(new_texture, ImageResourceState::Undefined, ImageResourceState::TransferDst);
 
-    if (old_texture != nullptr)
+    if (old_texture.is_valid())
     {
-        command.transition_resource(*old_texture, ImageResourceState::ShaderReadOnly, ImageResourceState::TransferSrc);
+        command.transition_resource(old_texture, ImageResourceState::ShaderReadOnly, ImageResourceState::TransferSrc);
 
         const uint8_t shared_first_mip = std::max(upload.old_first_mip, upload.new_first_mip);
         for (uint32_t mip = shared_first_mip; mip < num_mips; ++mip)
@@ -403,7 +403,7 @@ static void record_placed_gpu_upload(
                 .extent = {dims.x, dims.y, metadata.depth},
             };
 
-            command.copy_image_to_image(*old_texture, new_texture, info);
+            command.copy_image_to_image(old_texture, new_texture, info);
         }
     }
 
@@ -411,14 +411,14 @@ static void record_placed_gpu_upload(
 
     command.transition_resource(new_texture, ImageResourceState::TransferDst, ImageResourceState::ShaderReadOnly);
 
-    if (old_texture != nullptr)
+    if (old_texture.is_valid())
     {
-        command.transition_resource(*old_texture, ImageResourceState::TransferSrc, ImageResourceState::ShaderReadOnly);
+        command.transition_resource(old_texture, ImageResourceState::TransferSrc, ImageResourceState::ShaderReadOnly);
     }
 }
 
 static void record_sparse_gpu_upload(
-    ImageResource& texture,
+    ImageHandle texture,
     const TextureAssetMetadata& metadata,
     const TextureUploadData& upload,
     CommandBuffer& command,
@@ -453,21 +453,21 @@ void TextureStreamingPool::record_gpu_upload(
     switch (entry->backing)
     {
     case ResourceBacking::Placed:
-        MIZU_ASSERT(entry->texture != nullptr, "Recording upload of placed texture without a texture");
+        MIZU_ASSERT(entry->texture.is_valid(), "Recording upload of placed texture without a texture");
 
-        record_placed_gpu_upload(*entry->texture, entry->old_texture.get(), metadata, upload, command, frame_allocator);
+        record_placed_gpu_upload(entry->texture, entry->old_texture, metadata, upload, command, frame_allocator);
 
-        entry->old_texture = nullptr;
+        entry->old_texture.reset();
         break;
     case ResourceBacking::Sparse:
-        MIZU_ASSERT(entry->texture != nullptr, "Sparse resources should have the texture created on register");
+        MIZU_ASSERT(entry->texture.is_valid(), "Sparse resources should have the texture created on register");
 
         for (uint8_t mip = upload.old_first_mip; mip < upload.new_first_mip; ++mip)
         {
             release_sparse_pages(handle, *entry, mip);
         }
 
-        record_sparse_gpu_upload(*entry->texture, metadata, upload, command, frame_allocator);
+        record_sparse_gpu_upload(entry->texture, metadata, upload, command, frame_allocator);
         break;
     }
 }
@@ -487,7 +487,7 @@ ImageResourceView TextureStreamingPool::get_resource_view(TextureAssetHandle han
 {
     const TextureEntry* entry = get_entry(handle);
     MIZU_ASSERT(entry != nullptr, "Failed to find entry for handle: {}", handle.get_id());
-    MIZU_ASSERT(entry->texture != nullptr, "Texture {} has no resident image", handle.get_id());
+    MIZU_ASSERT(entry->texture.is_valid(), "Texture {} has no resident image", handle.get_id());
 
     if (entry->backing == ResourceBacking::Placed)
         return ImageResourceView::create(entry->texture);
@@ -502,9 +502,9 @@ ImageResourceView TextureStreamingPool::get_resource_view(TextureAssetHandle han
         });
 }
 
-static uint64_t get_placed_bytes(const ImageResource* texture)
+static uint64_t get_placed_bytes(ImageHandle texture)
 {
-    if (texture == nullptr)
+    if (!texture.is_valid())
         return 0;
 
     if (texture->is_sparse())
@@ -537,11 +537,11 @@ TextureStreamingPoolStatistics TextureStreamingPool::compute_statistics() const
         {
         case ResourceBacking::Placed:
             stats.num_placed_textures += 1;
-            stats.placed_committed_bytes += get_placed_bytes(entry.texture.get());
-            stats.placed_committed_bytes += get_placed_bytes(entry.old_texture.get());
+            stats.placed_committed_bytes += get_placed_bytes(entry.texture);
+            stats.placed_committed_bytes += get_placed_bytes(entry.old_texture);
 
             if (entry.pending_residency.has_value())
-                stats.placed_committed_bytes += get_placed_bytes(entry.pending_residency->texture.get());
+                stats.placed_committed_bytes += get_placed_bytes(entry.pending_residency->texture);
             break;
         case ResourceBacking::Sparse:
             stats.num_sparse_textures += 1;
@@ -564,7 +564,7 @@ bool TextureStreamingPool::reserve_placed_residency(
     ResidencyInfo& info)
 {
     MIZU_ASSERT(
-        entry.old_texture == nullptr, "Updating residency of texture {} with a pending upload", handle.get_id());
+        !entry.old_texture.is_valid(), "Updating residency of texture {} with a pending upload", handle.get_id());
 
     const uint8_t resident_first_mip = metadata.num_mips - entry.resident_mips;
 
@@ -593,7 +593,7 @@ bool TextureStreamingPool::reserve_sparse_residency(
     uint8_t first_mip,
     ResidencyInfo& info)
 {
-    MIZU_ASSERT(entry.texture != nullptr, "Sparse resources should have the texture created on register");
+    MIZU_ASSERT(entry.texture.is_valid(), "Sparse resources should have the texture created on register");
     MIZU_ASSERT(
         first_mip == metadata.num_mips || first_mip <= entry.base_first_mip,
         "First mip {} is coarser than the base allocation (starts at {})",
@@ -639,7 +639,7 @@ void TextureStreamingPool::commit_placed_residency(TextureEntry& entry, Residenc
 {
     if (info.resident_mips == 0)
     {
-        entry.texture = nullptr;
+        entry.texture.reset();
         entry.resident_mips = 0;
         return;
     }
@@ -795,7 +795,7 @@ void TextureStreamingPool::release_sparse_pages(TextureAssetHandle handle, Textu
 
 void TextureStreamingPool::enqueue_sparse_binds(const TextureEntry& entry, uint8_t mip)
 {
-    ImageResource* texture = entry.texture.get();
+    const ImageHandle texture = entry.texture;
     const SparseImageMemoryRequirements reqs = texture->get_sparse_memory_requirements();
 
     if (mip == MIP_TAIL)
@@ -866,21 +866,21 @@ void TextureStreamingPool::enqueue_sparse_binds(const TextureEntry& entry, uint8
     }
 }
 
-void TextureStreamingPool::enqueue_sparse_unbinds(ImageResource& texture, uint8_t mip)
+void TextureStreamingPool::enqueue_sparse_unbinds(ImageHandle texture, uint8_t mip)
 {
     if (mip == MIP_TAIL)
     {
-        m_sparse_bind_scheduler.add_mip_tail_unbind(SparseMipTailUnbind{.image = &texture, .array_layer = 0});
+        m_sparse_bind_scheduler.add_mip_tail_unbind(SparseMipTailUnbind{.image = texture, .array_layer = 0});
         return;
     }
 
     m_sparse_bind_scheduler.enqueue_image_unbind(
         SparseImageUnbind{
-            .image = &texture,
+            .image = texture,
             .mip_level = mip,
             .array_layer = 0,
             .offset = glm::uvec3(0),
-            .extent = get_mip_extent(texture.get_description(), mip),
+            .extent = get_mip_extent(texture->get_description(), mip),
         });
 }
 
@@ -898,9 +898,9 @@ void TextureStreamingPool::process_pending_page_releases()
         }
 
         const TextureEntry* entry = get_entry(it->handle);
-        if (entry != nullptr && entry->texture != nullptr)
+        if (entry != nullptr && entry->texture.is_valid())
         {
-            enqueue_sparse_unbinds(*entry->texture, it->mip);
+            enqueue_sparse_unbinds(entry->texture, it->mip);
         }
 
         m_page_allocator.free_pages(it->pages);
@@ -945,7 +945,7 @@ ResourceBacking TextureStreamingPool::select_resource_backing(
     }
 
     const ImageDescription dummy_desc = create_image_description(handle, metadata, 0);
-    const auto dummy_texture = g_render_device->create_sparse_image(dummy_desc);
+    const UniqueHandle<ImageResource> dummy_texture = g_render_device->create_sparse_image(dummy_desc);
 
     const SparseImageMemoryRequirements sparse_reqs = dummy_texture->get_sparse_memory_requirements();
 

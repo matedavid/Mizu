@@ -132,9 +132,9 @@ void VulkanCommandBuffer::begin_render_pass(const RenderPassInfo& info)
     for (const FramebufferAttachment& attachment : info.color_attachments)
     {
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        VulkanImageResource& native_rtv_image = static_cast<VulkanImageResource&>(*rtv.image);
+        VulkanImageResource& native_rtv_image = VulkanContext.device->get_resources().get(rtv.image);
 
         const VulkanImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc);
         MIZU_ASSERT(!is_depth_format(internal_rtv.format), "Can't use a rtv with a depth format as a color attachment");
@@ -161,9 +161,9 @@ void VulkanCommandBuffer::begin_render_pass(const RenderPassInfo& info)
         const FramebufferAttachment& attachment = *info.depth_stencil_attachment;
 
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        VulkanImageResource& native_rtv_image = static_cast<VulkanImageResource&>(*rtv.image);
+        VulkanImageResource& native_rtv_image = VulkanContext.device->get_resources().get(rtv.image);
 
         const VulkanImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc);
         MIZU_ASSERT(
@@ -726,7 +726,7 @@ static std::optional<VkImageMemoryBarrier2> get_vulkan_memory_barrier(
         return std::nullopt;
     }
 
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(info.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(info.image);
 
     const VkImageLayout old_layout = get_vulkan_image_resource_state(info.old_state);
     const VkImageLayout new_layout = get_vulkan_image_resource_state(info.new_state);
@@ -1072,13 +1072,11 @@ void VulkanCommandBuffer::copy_buffer_to_buffer(
     vkCmdCopyBuffer(m_command_buffer, native_source.handle(), native_dest.handle(), 1, &copy);
 }
 
-void VulkanCommandBuffer::copy_image_to_image(
-    const ImageResource& source,
-    const ImageResource& dest,
-    const CopyImageToImageInfo& info) const
+void VulkanCommandBuffer::copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info)
+    const
 {
-    const VulkanImageResource& native_source = static_cast<const VulkanImageResource&>(source);
-    const VulkanImageResource& native_dest = static_cast<const VulkanImageResource&>(dest);
+    const VulkanImageResource& native_source = VulkanContext.device->get_resources().get(source);
+    const VulkanImageResource& native_dest = VulkanContext.device->get_resources().get(dest);
 
     const VkOffset3D src_offset{
         .x = static_cast<int32_t>(info.source_offset.x),
@@ -1117,10 +1115,10 @@ void VulkanCommandBuffer::copy_image_to_image(
 
 void VulkanCommandBuffer::copy_buffer_to_image(
     BufferHandle buffer,
-    const ImageResource& image,
+    ImageHandle image,
     const CopyBufferToImageInfo& info) const
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(image);
     const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
     MIZU_ASSERT(info.buffer_offset <= buffer->get_size(), "Buffer offset exceeds buffer size");
@@ -1185,11 +1183,11 @@ void VulkanCommandBuffer::copy_buffer_to_image(
 }
 
 void VulkanCommandBuffer::copy_image_to_buffer(
-    const ImageResource& image,
+    ImageHandle image,
     BufferHandle buffer,
     const CopyImageToBufferInfo& info) const
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(image);
     const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
     MIZU_ASSERT(info.buffer_offset <= buffer->get_size(), "Buffer offset exceeds buffer size");
@@ -1198,29 +1196,30 @@ void VulkanCommandBuffer::copy_image_to_buffer(
     uint32_t base_array_layer = info.image_subresource_layers.base_array_layer;
     uint32_t layer_count = info.image_subresource_layers.layer_count;
 
-    if (mip_level >= image.get_num_mips())
+    if (mip_level >= native_image.get_num_mips())
     {
-        MIZU_LOG_ERROR("Requested mip level {} exceeds number of mips {} in image", mip_level, image.get_num_mips());
-        mip_level = image.get_num_mips() - 1;
+        MIZU_LOG_ERROR(
+            "Requested mip level {} exceeds number of mips {} in image", mip_level, native_image.get_num_mips());
+        mip_level = native_image.get_num_mips() - 1;
     }
 
-    if (base_array_layer >= image.get_num_layers())
+    if (base_array_layer >= native_image.get_num_layers())
     {
         MIZU_LOG_ERROR(
             "Requested base array layer {} exceeds number of layers {} in image",
             base_array_layer,
-            image.get_num_layers());
-        base_array_layer = image.get_num_layers() - 1;
+            native_image.get_num_layers());
+        base_array_layer = native_image.get_num_layers() - 1;
     }
 
-    if (layer_count == 0 || (base_array_layer + layer_count > image.get_num_layers()))
+    if (layer_count == 0 || (base_array_layer + layer_count > native_image.get_num_layers()))
     {
         MIZU_LOG_ERROR(
             "Requested layer count {} with base array layer {} exceeds number of layers {} in image",
             layer_count,
             base_array_layer,
-            image.get_num_layers());
-        layer_count = image.get_num_layers() - base_array_layer;
+            native_image.get_num_layers());
+        layer_count = native_image.get_num_layers() - base_array_layer;
     }
 
     const VkOffset3D image_offset{

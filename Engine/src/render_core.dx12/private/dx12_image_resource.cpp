@@ -31,13 +31,15 @@ uint32_t get_dx12_memory_type_bits(const ImageDescription& desc)
 
 } // namespace
 
-Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, const MemoryPlacement& placement)
+Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
     , m_owns_resources(true)
 {
     const D3D12_RESOURCE_DESC1 resource_desc = get_dx12_resource_desc(m_description);
 
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, get_dx12_image_memory_requirements(m_description), m_description.name);
 
     const Dx12GpuHeap& native_heap = Dx12Context.device->get_resources().get(placement.heap);
@@ -115,14 +117,14 @@ Dx12ImageResource::~Dx12ImageResource()
             "Only RTV/DSV image views are cached on Dx12ImageResource");
 
         if (is_depth_format(view.format))
-            Dx12Context.device->retire([handle = view.handle]() { Dx12Context.dsv_heap->free(handle); });
+            Dx12Context.dsv_heap->free(view.handle);
         else
-            Dx12Context.device->retire([handle = view.handle]() { Dx12Context.rtv_heap->free(handle); });
+            Dx12Context.rtv_heap->free(view.handle);
     }
 
     if (m_owns_resources)
     {
-        Dx12Context.device->retire([resource = m_resource]() { resource->Release(); });
+        m_resource->Release();
     }
 }
 

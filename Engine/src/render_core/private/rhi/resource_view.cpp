@@ -33,9 +33,9 @@ BufferResourceView BufferResourceView::create(BufferHandle buffer_, const Buffer
 // ImageResourceView
 //
 
-ImageResourceView ImageResourceView::create(std::shared_ptr<ImageResource> image_)
+ImageResourceView ImageResourceView::create(ImageHandle image_)
 {
-    MIZU_ASSERT(image_ != nullptr, "Trying to pass nullptr");
+    MIZU_ASSERT(image_.is_valid(), "Trying to pass an invalid handle");
 
     const ImageResourceViewDescription view_desc = {
         .mip_base = 0,
@@ -47,28 +47,7 @@ ImageResourceView ImageResourceView::create(std::shared_ptr<ImageResource> image
     return ImageResourceView::create(image_, view_desc);
 }
 
-ImageResourceView ImageResourceView::create(
-    std::shared_ptr<ImageResource> image_,
-    const ImageResourceViewDescription& desc_)
-{
-    return ImageResourceView(image_.get(), desc_);
-}
-
-ImageResourceView ImageResourceView::create(ImageResource* image_)
-{
-    MIZU_ASSERT(image_ != nullptr, "Trying to pass nullptr");
-
-    const ImageResourceViewDescription view_desc = {
-        .mip_base = 0,
-        .mip_count = image_->get_num_mips(),
-        .layer_base = 0,
-        .layer_count = image_->get_num_layers(),
-    };
-
-    return ImageResourceView::create(image_, view_desc);
-}
-
-ImageResourceView ImageResourceView::create(ImageResource* image_, const ImageResourceViewDescription& desc_)
+ImageResourceView ImageResourceView::create(ImageHandle image_, const ImageResourceViewDescription& desc_)
 {
     return ImageResourceView(image_, desc_);
 }

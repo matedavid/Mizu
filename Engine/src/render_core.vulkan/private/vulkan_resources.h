@@ -8,6 +8,7 @@
 #include "vulkan_command_buffer.h"
 #include "vulkan_descriptors.h"
 #include "vulkan_gpu_heap.h"
+#include "vulkan_image_resource.h"
 #include "vulkan_pipeline.h"
 #include "vulkan_sampler_state.h"
 #include "vulkan_shader.h"
@@ -24,6 +25,7 @@ struct VulkanResources
     HandlePool<VulkanFence, Fence> fences;
     HandlePool<VulkanGpuHeap, GpuHeap> gpu_heaps;
     HandlePool<VulkanBufferResource, BufferResource> buffers;
+    HandlePool<VulkanImageResource, ImageResource> images;
     HandlePool<VulkanSamplerState, SamplerState> samplers;
     HandlePool<VulkanShader, Shader> shaders;
     HandlePool<VulkanAccelerationStructure, AccelerationStructure> acceleration_structures;
@@ -37,6 +39,7 @@ struct VulkanResources
         : fences(retire_queue)
         , gpu_heaps(retire_queue)
         , buffers(retire_queue)
+        , images(retire_queue)
         , samplers(retire_queue)
         , shaders(retire_queue)
         , acceleration_structures(retire_queue)
@@ -57,6 +60,7 @@ struct VulkanResources
         check_leaks(acceleration_structures, "acceleration_structures");
         check_leaks(shaders, "shaders");
         check_leaks(samplers, "samplers");
+        check_leaks(images, "images");
         check_leaks(buffers, "buffers");
         check_leaks(gpu_heaps, "gpu_heaps");
         check_leaks(fences, "fences");
@@ -65,6 +69,7 @@ struct VulkanResources
     VulkanFence& get(FenceHandle handle) { return fences.get(handle); }
     VulkanGpuHeap& get(GpuHeapHandle handle) { return gpu_heaps.get(handle); }
     VulkanBufferResource& get(BufferHandle handle) { return buffers.get(handle); }
+    VulkanImageResource& get(ImageHandle handle) { return images.get(handle); }
     VulkanSamplerState& get(SamplerHandle handle) { return samplers.get(handle); }
     VulkanShader& get(ShaderHandle handle) { return shaders.get(handle); }
     VulkanAccelerationStructure& get(AccelerationStructureHandle handle) { return acceleration_structures.get(handle); }

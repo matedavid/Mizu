@@ -1,7 +1,6 @@
 #pragma once
 
 #include <limits>
-#include <memory>
 #include <optional>
 
 #include "base/debug/assert.h"
@@ -10,13 +9,10 @@
 #include "mizu_render_core_module.h"
 #include "render_core/rhi/acceleration_structure.h"
 #include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/image_resource.h"
 
 namespace Mizu
 {
-
-// Forward declarations
-class ImageResource;
-enum class ImageFormat;
 
 struct BufferResourceViewDescription
 {
@@ -111,25 +107,18 @@ struct BufferResourceView
 
 struct ImageResourceView
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
     ImageResourceViewDescription desc{};
 
     ImageResourceView() = default;
 
-    MIZU_RENDER_CORE_API static ImageResourceView create(std::shared_ptr<ImageResource> image_);
-    MIZU_RENDER_CORE_API static ImageResourceView create(
-        std::shared_ptr<ImageResource> image_,
-        const ImageResourceViewDescription& desc_);
-
-    MIZU_RENDER_CORE_API static ImageResourceView create(ImageResource* image_);
-    MIZU_RENDER_CORE_API static ImageResourceView create(
-        ImageResource* image_,
-        const ImageResourceViewDescription& desc_);
+    MIZU_RENDER_CORE_API static ImageResourceView create(ImageHandle image_);
+    MIZU_RENDER_CORE_API static ImageResourceView create(ImageHandle image_, const ImageResourceViewDescription& desc_);
 
   private:
-    ImageResourceView(ImageResource* image_, const ImageResourceViewDescription& desc_) : image(image_), desc(desc_)
+    ImageResourceView(ImageHandle image_, const ImageResourceViewDescription& desc_) : image(image_), desc(desc_)
     {
-        MIZU_ASSERT(image != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(image.is_valid(), "Trying to pass an invalid handle");
     }
 };
 

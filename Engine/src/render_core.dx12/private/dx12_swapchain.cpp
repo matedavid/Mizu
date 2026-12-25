@@ -90,13 +90,12 @@ void Dx12Swapchain::present(const SyncPoint& rendering_done)
     DX12_CHECK(m_swapchain->Present(sync_interval, present_flags));
 }
 
-std::shared_ptr<ImageResource> Dx12Swapchain::get_image(uint32_t idx) const
+ImageHandle Dx12Swapchain::get_image(uint32_t idx) const
 {
     MIZU_ASSERT(
         idx < m_images.size(), "idx is bigger than the number of swapchain images ({} >= {})", idx, m_images.size());
 
-    const std::shared_ptr<ImageResource> resource = m_images[idx];
-    return resource;
+    return m_images[idx];
 }
 
 void Dx12Swapchain::create_swapchain()
@@ -146,7 +145,7 @@ void Dx12Swapchain::retrieve_swapchain_images()
         const uint32_t width = static_cast<uint32_t>(back_buffer->GetDesc().Width);
         const uint32_t height = static_cast<uint32_t>(back_buffer->GetDesc().Height);
 
-        m_images[i] = std::make_shared<Dx12ImageResource>(
+        m_images[i] = Dx12Context.device->get_resources().images.create(
             width, height, m_description.format, m_description.usage, back_buffer, false);
     }
 }
@@ -163,10 +162,13 @@ void Dx12Swapchain::recreate()
 
 void Dx12Swapchain::release_swapchain_images()
 {
-    for (const auto& image : m_images)
+    for (UniqueHandle<ImageResource>& image : m_images)
     {
+        ID3D12Resource* back_buffer = Dx12Context.device->get_resources().get(image).handle();
+        Dx12Context.device->destroy_immediate(image.release());
+
         // Can't just rely on destructor because we create the images with m_owns_resources = false
-        image->handle()->Release();
+        back_buffer->Release();
     }
     m_images.clear();
 }

@@ -10,9 +10,6 @@
 namespace Mizu::Vulkan
 {
 
-// Forward declarations
-class VulkanImageResource;
-
 class VulkanSwapchain : public Swapchain
 {
   public:
@@ -21,7 +18,7 @@ class VulkanSwapchain : public Swapchain
 
     std::optional<SyncPoint> acquire_next_image() override;
     void present(const SyncPoint& rendering_done) override;
-    std::shared_ptr<ImageResource> get_image(uint32_t idx) const override;
+    ImageHandle get_image(uint32_t idx) const override;
     uint32_t get_num_images() const override { return static_cast<uint32_t>(m_images.size()); }
     uint32_t get_current_image_idx() const override { return m_current_image_idx; }
 
@@ -45,7 +42,7 @@ class VulkanSwapchain : public Swapchain
     };
     SwapchainInformation m_swapchain_info{};
 
-    std::vector<std::shared_ptr<VulkanImageResource>> m_images;
+    std::vector<UniqueHandle<ImageResource>> m_images;
 
     struct AcquireSemaphore
     {

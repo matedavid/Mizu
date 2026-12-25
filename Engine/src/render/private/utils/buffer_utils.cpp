@@ -26,17 +26,17 @@ void BufferUtils::initialize_buffer(BufferHandle resource, const uint8_t* data, 
     g_render_device->destroy_immediate(staging_buffer);
 }
 
-void BufferUtils::initialize_image(const ImageResource& resource, const uint8_t* data)
+void BufferUtils::initialize_image(ImageHandle resource, const uint8_t* data)
 {
-    const ImageMemoryRequirements image_memory_reqs = resource.get_image_memory_requirements();
+    const ImageMemoryRequirements image_memory_reqs = resource->get_image_memory_requirements();
 
     const BufferDescription staging_buffer_desc = create_staging_buffer_desc(image_memory_reqs.size);
     const BufferHandle staging_buffer = g_render_device->create_buffer(staging_buffer_desc, HeapDomain::Upload);
 
-    const size_t format_size = get_image_format_size(resource.get_format());
-    const size_t row_size = resource.get_width() * format_size;
+    const size_t format_size = get_image_format_size(resource->get_format());
+    const size_t row_size = resource->get_width() * format_size;
 
-    for (uint32_t height = 0; height < resource.get_height(); ++height)
+    for (uint32_t height = 0; height < resource->get_height(); ++height)
     {
         const uint8_t* src_data = data + height * row_size;
 

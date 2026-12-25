@@ -288,7 +288,7 @@ Dx12TileRegion to_dx12_tile_region(const SparseBufferUnbind& unbind)
 Dx12TileRegion to_dx12_tile_region(const SparseImageBind& bind)
 {
     return get_dx12_image_tile_region(
-        static_cast<const Dx12ImageResource&>(*bind.image),
+        Dx12Context.device->get_resources().get(bind.image),
         Dx12SparseImageBox{
             .mip_level = bind.mip_level,
             .array_layer = bind.array_layer,
@@ -300,7 +300,7 @@ Dx12TileRegion to_dx12_tile_region(const SparseImageBind& bind)
 Dx12TileRegion to_dx12_tile_region(const SparseImageUnbind& unbind)
 {
     return get_dx12_image_tile_region(
-        static_cast<const Dx12ImageResource&>(*unbind.image),
+        Dx12Context.device->get_resources().get(unbind.image),
         Dx12SparseImageBox{
             .mip_level = unbind.mip_level,
             .array_layer = unbind.array_layer,
@@ -311,13 +311,13 @@ Dx12TileRegion to_dx12_tile_region(const SparseImageUnbind& unbind)
 
 Dx12TileRegion to_dx12_tile_region(const SparseMipTailBind& bind)
 {
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(*bind.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(bind.image);
     return get_dx12_mip_tail_tile_region(native_image, bind.array_layer, bind.tail_offset, bind.size);
 }
 
 Dx12TileRegion to_dx12_tile_region(const SparseMipTailUnbind& unbind)
 {
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(*unbind.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(unbind.image);
     return get_dx12_mip_tail_tile_region(
         native_image, unbind.array_layer, 0, native_image.get_sparse_memory_requirements().mip_tail_size);
 }
@@ -335,7 +335,7 @@ static ID3D12Resource* get_dx12_sparse_resource(const SparseBufferUnbind& op)
 template <typename ImageOp>
 ID3D12Resource* get_dx12_sparse_resource(const ImageOp& op)
 {
-    return static_cast<const Dx12ImageResource&>(*op.image).handle();
+    return Dx12Context.device->get_resources().get(op.image).handle();
 }
 
 void dx12_update_tile_mapping(

@@ -82,12 +82,9 @@ class VulkanCommandBuffer : public CommandBuffer
 
     void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest, const CopyBufferToBufferInfo& info)
         const override;
-    void copy_image_to_image(const ImageResource& source, const ImageResource& dest, const CopyImageToImageInfo& info)
-        const override;
-    void copy_buffer_to_image(BufferHandle buffer, const ImageResource& image, const CopyBufferToImageInfo& info)
-        const override;
-    void copy_image_to_buffer(const ImageResource& image, BufferHandle buffer, const CopyImageToBufferInfo& info)
-        const override;
+    void copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info) const override;
+    void copy_buffer_to_image(BufferHandle buffer, ImageHandle image, const CopyBufferToImageInfo& info) const override;
+    void copy_image_to_buffer(ImageHandle image, BufferHandle buffer, const CopyImageToBufferInfo& info) const override;
 
     void build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const override;
     void build_tlas(

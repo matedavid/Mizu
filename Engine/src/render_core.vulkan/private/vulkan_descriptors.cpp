@@ -87,7 +87,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::TextureSrv: {
             const ImageResourceView& view = std::get<ImageResourceView>(w.value);
 
-            VulkanImageResource& native_image = static_cast<VulkanImageResource&>(*view.image);
+            VulkanImageResource& native_image = VulkanContext.device->get_resources().get(view.image);
             const VulkanImageResourceView native_view = native_image.as_srv(view.desc);
 
             VkDescriptorImageInfo image_info{};
@@ -102,7 +102,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::TextureUav: {
             const ImageResourceView& view = std::get<ImageResourceView>(w.value);
 
-            VulkanImageResource& native_image = static_cast<VulkanImageResource&>(*view.image);
+            VulkanImageResource& native_image = VulkanContext.device->get_resources().get(view.image);
             const VulkanImageResourceView native_view = native_image.as_uav(view.desc);
 
             VkDescriptorImageInfo image_info{};

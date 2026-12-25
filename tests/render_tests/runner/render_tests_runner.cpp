@@ -241,7 +241,7 @@ void RenderTestsRunner::add_texture_readback_pass(
             const auto image = resources.get_image(data.output_texture);
             const auto buffer = resources.get_buffer(data.readback_buffer);
 
-            command.copy_image_to_buffer(*image, buffer);
+            command.copy_image_to_buffer(image, buffer);
         });
 }
 
@@ -305,7 +305,7 @@ RenderGraphResource RenderTestsRunner::add_reference_texture_upload_pass(
         },
         [=](CommandBuffer& command, const PassData& pass_data, const RenderGraphPassResources& resources) {
             const BufferHandle staging_buffer = allocation.view.buffer;
-            const ImageResource& reference_image = *resources.get_image(pass_data.reference_texture);
+            const ImageHandle reference_image = resources.get_image(pass_data.reference_texture);
 
             const CopyBufferToImageInfo copy_info{
                 .buffer_offset = allocation.view.desc.offset,

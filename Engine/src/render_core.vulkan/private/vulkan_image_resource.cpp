@@ -14,9 +14,10 @@
 namespace Mizu::Vulkan
 {
 
-VulkanImageResource::VulkanImageResource(const ImageDescription& desc, const MemoryPlacement& placement)
+VulkanImageResource::VulkanImageResource(const ImageDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
     , m_owns_resources(true)
 {
     QueueFamiliesArray queue_families;
@@ -26,6 +27,8 @@ VulkanImageResource::VulkanImageResource(const ImageDescription& desc, const Mem
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_IMAGE, m_description.name);
 
     init_memory_requirements();
+
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
     const VulkanGpuHeap& native_heap = VulkanContext.device->get_resources().get(placement.heap);
@@ -78,14 +81,13 @@ VulkanImageResource::~VulkanImageResource()
     {
         if (view.handle != VK_NULL_HANDLE)
         {
-            VulkanContext.device->retire([handle = view.handle]() { free_image_view(handle); });
+            free_image_view(view.handle);
         }
     }
 
     if (m_owns_resources)
     {
-        VulkanContext.device->retire(
-            [handle = m_handle]() { vkDestroyImage(VulkanContext.device->handle(), handle, nullptr); });
+        vkDestroyImage(VulkanContext.device->handle(), m_handle, nullptr);
     }
 }
 

@@ -295,7 +295,7 @@ void SceneRenderer::add_views_composition_pass(
                     .extent = extent,
                 };
 
-                command.copy_image_to_image(*source_texture, *output_texture, info);
+                command.copy_image_to_image(source_texture, output_texture, info);
             }
         });
 }

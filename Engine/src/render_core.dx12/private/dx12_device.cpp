@@ -576,10 +576,9 @@ BufferHandle Dx12Device::create_buffer(const BufferDescription& desc, ResourceMe
     return m_resources->buffers.create(desc, std::move(memory));
 }
 
-std::shared_ptr<ImageResource> Dx12Device::create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-    const
+ImageHandle Dx12Device::create_image(const ImageDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<Dx12ImageResource>(desc, placement);
+    return m_resources->images.create(desc, std::move(memory));
 }
 
 BufferHandle Dx12Device::create_sparse_buffer(const BufferDescription& desc)
@@ -587,9 +586,9 @@ BufferHandle Dx12Device::create_sparse_buffer(const BufferDescription& desc)
     return m_resources->buffers.create(desc, Dx12BufferResource::Sparse);
 }
 
-std::shared_ptr<ImageResource> Dx12Device::create_sparse_image(const ImageDescription& desc) const
+ImageHandle Dx12Device::create_sparse_image(const ImageDescription& desc)
 {
-    return std::make_shared<Dx12ImageResource>(desc, Dx12ImageResource::Sparse);
+    return m_resources->images.create(desc, Dx12ImageResource::Sparse);
 }
 
 AccelerationStructureHandle Dx12Device::create_acceleration_structure(const AccelerationStructureDescription& desc)

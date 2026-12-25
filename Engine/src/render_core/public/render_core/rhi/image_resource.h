@@ -11,6 +11,7 @@
 
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/memory.h"
 
 namespace Mizu
@@ -130,6 +131,8 @@ class ImageResource
 
     std::string_view get_name() const { return get_description().name; }
 };
+
+using ImageHandle = Handle<ImageResource>;
 
 MIZU_RENDER_CORE_API bool is_depth_format(ImageFormat format);
 MIZU_RENDER_CORE_API bool is_srgb_format(ImageFormat format);

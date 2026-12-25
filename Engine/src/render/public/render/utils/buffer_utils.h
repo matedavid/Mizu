@@ -3,6 +3,7 @@
 #include <span>
 
 #include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/image_resource.h"
 
 #include "mizu_render_module.h"
 #include "render/runtime/renderer.h"
@@ -10,14 +11,11 @@
 namespace Mizu
 {
 
-// Forward declarations
-class ImageResource;
-
 namespace BufferUtils
 {
 
 MIZU_RENDER_API void initialize_buffer(BufferHandle resource, const uint8_t* data, size_t size);
-MIZU_RENDER_API void initialize_image(const ImageResource& resource, const uint8_t* data);
+MIZU_RENDER_API void initialize_image(ImageHandle resource, const uint8_t* data);
 
 MIZU_RENDER_API BufferHandle create_and_initialize_buffer(const BufferDescription& desc, std::span<const uint8_t> data);
 

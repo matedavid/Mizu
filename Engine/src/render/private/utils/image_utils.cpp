@@ -6,7 +6,7 @@
 namespace Mizu
 {
 
-std::shared_ptr<ImageResource> ImageUtils::create_texture2d(
+ImageHandle ImageUtils::create_texture2d(
     glm::uvec2 dimensions,
     ImageFormat format,
     std::span<uint8_t> content,
@@ -26,10 +26,10 @@ std::shared_ptr<ImageResource> ImageUtils::create_texture2d(
     return create_texture2d(desc, content);
 }
 
-std::shared_ptr<ImageResource> ImageUtils::create_texture2d(const ImageDescription& desc, std::span<uint8_t> content)
+ImageHandle ImageUtils::create_texture2d(const ImageDescription& desc, std::span<uint8_t> content)
 {
-    const auto resource = g_render_device->create_image(desc);
-    BufferUtils::initialize_image(*resource, content.data());
+    const ImageHandle resource = g_render_device->create_image(desc);
+    BufferUtils::initialize_image(resource, content.data());
 
     return resource;
 }

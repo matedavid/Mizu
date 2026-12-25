@@ -1,7 +1,5 @@
 #include "render_core/rhi/command_buffer.h"
 
-#include "render_core/rhi/image_resource.h"
-
 namespace Mizu
 {
 
@@ -34,23 +32,21 @@ void CommandBuffer::transition_resource(
     transition_resource(transition_info);
 }
 
-void CommandBuffer::transition_resource(
-    const ImageResource& image,
-    ImageResourceState old_state,
-    ImageResourceState new_state) const
+void CommandBuffer::transition_resource(ImageHandle image, ImageResourceState old_state, ImageResourceState new_state)
+    const
 {
     const ImageResourceViewDescription view_desc{
         .mip_base = 0,
-        .mip_count = image.get_num_mips(),
+        .mip_count = image->get_num_mips(),
         .layer_base = 0,
-        .layer_count = image.get_num_layers(),
+        .layer_count = image->get_num_layers(),
     };
 
     transition_resource(image, old_state, new_state, view_desc);
 }
 
 void CommandBuffer::transition_resource(
-    const ImageResource& image,
+    ImageHandle image,
     ImageResourceState old_state,
     ImageResourceState new_state,
     ImageResourceViewDescription view_desc) const
@@ -79,7 +75,7 @@ void CommandBuffer::copy_buffer_to_buffer(BufferHandle source, BufferHandle dest
     copy_buffer_to_buffer(source, dest, info);
 }
 
-void CommandBuffer::copy_image_to_image(const ImageResource& source, const ImageResource& dest) const
+void CommandBuffer::copy_image_to_image(ImageHandle source, ImageHandle dest) const
 {
     const CopyImageToImageInfo info{
         .source_offset = {0, 0, 0},
@@ -87,22 +83,22 @@ void CommandBuffer::copy_image_to_image(const ImageResource& source, const Image
             {
                 .mip_level = 0,
                 .base_array_layer = 0,
-                .layer_count = source.get_num_layers(),
+                .layer_count = source->get_num_layers(),
             },
         .dest_offset = {0, 0, 0},
         .dest_subresource_layers =
             {
                 .mip_level = 0,
                 .base_array_layer = 0,
-                .layer_count = dest.get_num_layers(),
+                .layer_count = dest->get_num_layers(),
             },
-        .extent = {source.get_width(), source.get_height(), source.get_depth()},
+        .extent = {source->get_width(), source->get_height(), source->get_depth()},
     };
 
     copy_image_to_image(source, dest, info);
 }
 
-void CommandBuffer::copy_buffer_to_image(BufferHandle buffer, const ImageResource& image) const
+void CommandBuffer::copy_buffer_to_image(BufferHandle buffer, ImageHandle image) const
 {
     const CopyBufferToImageInfo info{
         .buffer_offset = 0,
@@ -112,16 +108,16 @@ void CommandBuffer::copy_buffer_to_image(BufferHandle buffer, const ImageResourc
             {
                 .mip_level = 0,
                 .base_array_layer = 0,
-                .layer_count = image.get_num_layers(),
+                .layer_count = image->get_num_layers(),
             },
         .image_offset = {0, 0, 0},
-        .image_extent = {image.get_width(), image.get_height(), image.get_depth()},
+        .image_extent = {image->get_width(), image->get_height(), image->get_depth()},
     };
 
     copy_buffer_to_image(buffer, image, info);
 }
 
-void CommandBuffer::copy_image_to_buffer(const ImageResource& image, BufferHandle buffer) const
+void CommandBuffer::copy_image_to_buffer(ImageHandle image, BufferHandle buffer) const
 {
     const CopyImageToBufferInfo info{
         .buffer_offset = 0,
@@ -131,10 +127,10 @@ void CommandBuffer::copy_image_to_buffer(const ImageResource& image, BufferHandl
             {
                 .mip_level = 0,
                 .base_array_layer = 0,
-                .layer_count = image.get_num_layers(),
+                .layer_count = image->get_num_layers(),
             },
         .image_offset = {0, 0, 0},
-        .image_extent = {image.get_width(), image.get_height(), image.get_depth()},
+        .image_extent = {image->get_width(), image->get_height(), image->get_depth()},
     };
 
     copy_image_to_buffer(image, buffer, info);

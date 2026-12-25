@@ -44,16 +44,16 @@ void validate_buffer_range(BufferHandle buffer, uint64_t resource_offset, uint64
 }
 
 void validate_image_box(
-    const ImageResource& image,
+    ImageHandle image,
     uint32_t mip_level,
     uint32_t array_layer,
     glm::uvec3 offset,
     glm::uvec3 extent)
 {
-    MIZU_ASSERT(image.is_sparse(), "Image '{}' is not sparse", image.get_name());
+    MIZU_ASSERT(image->is_sparse(), "Image '{}' is not sparse", image->get_name());
 
-    const SparseImageMemoryRequirements& reqs = image.get_sparse_memory_requirements();
-    const ImageDescription& desc = image.get_description();
+    const SparseImageMemoryRequirements& reqs = image->get_sparse_memory_requirements();
+    const ImageDescription& desc = image->get_description();
 
     MIZU_ASSERT(array_layer < desc.num_layers, "Sparse image array layer out of range");
     MIZU_ASSERT(
@@ -81,22 +81,22 @@ void validate_image_box(
     }
 }
 
-void validate_mip_tail(const ImageResource& image, uint32_t array_layer)
+void validate_mip_tail(ImageHandle image, uint32_t array_layer)
 {
-    MIZU_ASSERT(image.is_sparse(), "Image '{}' is not sparse", image.get_name());
+    MIZU_ASSERT(image->is_sparse(), "Image '{}' is not sparse", image->get_name());
 
-    const SparseImageMemoryRequirements& reqs = image.get_sparse_memory_requirements();
+    const SparseImageMemoryRequirements& reqs = image->get_sparse_memory_requirements();
 
-    MIZU_ASSERT(reqs.mip_tail_size != 0, "Image '{}' has no mip tail", image.get_name());
+    MIZU_ASSERT(reqs.mip_tail_size != 0, "Image '{}' has no mip tail", image->get_name());
     MIZU_ASSERT(
-        reqs.single_mip_tail ? array_layer == 0 : array_layer < image.get_num_layers(),
+        reqs.single_mip_tail ? array_layer == 0 : array_layer < image->get_num_layers(),
         "Invalid mip tail array layer {}",
         array_layer);
 }
 
-void validate_mip_tail_range(const ImageResource& image, uint64_t tail_offset, uint64_t size)
+void validate_mip_tail_range(ImageHandle image, uint64_t tail_offset, uint64_t size)
 {
-    const SparseImageMemoryRequirements& reqs = image.get_sparse_memory_requirements();
+    const SparseImageMemoryRequirements& reqs = image->get_sparse_memory_requirements();
 
     MIZU_ASSERT(size != 0, "Sparse mip tail range can't be empty");
     MIZU_ASSERT(
@@ -104,7 +104,7 @@ void validate_mip_tail_range(const ImageResource& image, uint64_t tail_offset, u
         "Sparse mip tail range [{}, {}) exceeds image '{}' mip tail size ({})",
         tail_offset,
         tail_offset + size,
-        image.get_name(),
+        image->get_name(),
         reqs.mip_tail_size);
     MIZU_ASSERT(
         tail_offset % reqs.page_size == 0,
@@ -115,13 +115,13 @@ void validate_mip_tail_range(const ImageResource& image, uint64_t tail_offset, u
         "Sparse mip tail range size must be a multiple of the page size unless it reaches the end of the tail");
 }
 
-void validate_metadata(const ImageResource& image)
+void validate_metadata(ImageHandle image)
 {
-    MIZU_ASSERT(image.is_sparse(), "Image '{}' is not sparse", image.get_name());
+    MIZU_ASSERT(image->is_sparse(), "Image '{}' is not sparse", image->get_name());
     MIZU_ASSERT(
-        image.get_sparse_memory_requirements().metadata_size != 0,
+        image->get_sparse_memory_requirements().metadata_size != 0,
         "Image '{}' does not require sparse metadata",
-        image.get_name());
+        image->get_name());
 }
 
 } // namespace
@@ -155,8 +155,8 @@ SparseBindBatch& SparseBindBatch::add_buffer_unbind(const SparseBufferUnbind& un
 
 SparseBindBatch& SparseBindBatch::add_image_bind(const SparseImageBind& bind)
 {
-    MIZU_ASSERT(bind.image != nullptr, "Sparse image bind requires an image");
-    validate_image_box(*bind.image, bind.mip_level, bind.array_layer, bind.offset, bind.extent);
+    MIZU_ASSERT(bind.image.is_valid(), "Sparse image bind requires an image");
+    validate_image_box(bind.image, bind.mip_level, bind.array_layer, bind.offset, bind.extent);
     validate_bind_memory(bind.memory, bind.image->get_sparse_memory_requirements().page_size, bind.image->get_name());
 
     MIZU_ASSERT(
@@ -169,8 +169,8 @@ SparseBindBatch& SparseBindBatch::add_image_bind(const SparseImageBind& bind)
 
 SparseBindBatch& SparseBindBatch::add_image_unbind(const SparseImageUnbind& unbind)
 {
-    MIZU_ASSERT(unbind.image != nullptr, "Sparse image unbind requires an image");
-    validate_image_box(*unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent);
+    MIZU_ASSERT(unbind.image.is_valid(), "Sparse image unbind requires an image");
+    validate_image_box(unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent);
 
     MIZU_ASSERT(
         !overlaps_image_box(unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent),
@@ -182,9 +182,9 @@ SparseBindBatch& SparseBindBatch::add_image_unbind(const SparseImageUnbind& unbi
 
 SparseBindBatch& SparseBindBatch::add_mip_tail_bind(const SparseMipTailBind& bind)
 {
-    MIZU_ASSERT(bind.image != nullptr, "Sparse mip tail bind requires an image");
-    validate_mip_tail(*bind.image, bind.array_layer);
-    validate_mip_tail_range(*bind.image, bind.tail_offset, bind.size);
+    MIZU_ASSERT(bind.image.is_valid(), "Sparse mip tail bind requires an image");
+    validate_mip_tail(bind.image, bind.array_layer);
+    validate_mip_tail_range(bind.image, bind.tail_offset, bind.size);
     validate_bind_memory(bind.memory, bind.image->get_sparse_memory_requirements().page_size, bind.image->get_name());
 
     MIZU_ASSERT(
@@ -197,8 +197,8 @@ SparseBindBatch& SparseBindBatch::add_mip_tail_bind(const SparseMipTailBind& bin
 
 SparseBindBatch& SparseBindBatch::add_mip_tail_unbind(const SparseMipTailUnbind& unbind)
 {
-    MIZU_ASSERT(unbind.image != nullptr, "Sparse mip tail unbind requires an image");
-    validate_mip_tail(*unbind.image, unbind.array_layer);
+    MIZU_ASSERT(unbind.image.is_valid(), "Sparse mip tail unbind requires an image");
+    validate_mip_tail(unbind.image, unbind.array_layer);
 
     MIZU_ASSERT(
         !overlaps_mip_tail(
@@ -211,8 +211,8 @@ SparseBindBatch& SparseBindBatch::add_mip_tail_unbind(const SparseMipTailUnbind&
 
 SparseBindBatch& SparseBindBatch::add_metadata_bind(const SparseMetadataBind& bind)
 {
-    MIZU_ASSERT(bind.image != nullptr, "Sparse metadata bind requires an image");
-    validate_metadata(*bind.image);
+    MIZU_ASSERT(bind.image.is_valid(), "Sparse metadata bind requires an image");
+    validate_metadata(bind.image);
     validate_bind_memory(bind.memory, bind.image->get_sparse_memory_requirements().page_size, bind.image->get_name());
 
     MIZU_ASSERT(!overlaps_metadata(bind.image), "Sparse metadata is already bound or unbound in this batch");
@@ -223,8 +223,8 @@ SparseBindBatch& SparseBindBatch::add_metadata_bind(const SparseMetadataBind& bi
 
 SparseBindBatch& SparseBindBatch::add_metadata_unbind(const SparseMetadataUnbind& unbind)
 {
-    MIZU_ASSERT(unbind.image != nullptr, "Sparse metadata unbind requires an image");
-    validate_metadata(*unbind.image);
+    MIZU_ASSERT(unbind.image.is_valid(), "Sparse metadata unbind requires an image");
+    validate_metadata(unbind.image);
 
     MIZU_ASSERT(!overlaps_metadata(unbind.image), "Sparse metadata is already bound or unbound in this batch");
 
@@ -243,7 +243,7 @@ bool SparseBindBatch::overlaps_buffer_range(BufferHandle buffer, uint64_t resour
 }
 
 bool SparseBindBatch::overlaps_image_box(
-    const ImageResource* image,
+    ImageHandle image,
     uint32_t mip_level,
     uint32_t array_layer,
     glm::uvec3 offset,
@@ -258,11 +258,8 @@ bool SparseBindBatch::overlaps_image_box(
     return std::ranges::any_of(m_image_binds, overlaps) || std::ranges::any_of(m_image_unbinds, overlaps);
 }
 
-bool SparseBindBatch::overlaps_mip_tail(
-    const ImageResource* image,
-    uint32_t array_layer,
-    uint64_t tail_offset,
-    uint64_t size) const
+bool SparseBindBatch::overlaps_mip_tail(ImageHandle image, uint32_t array_layer, uint64_t tail_offset, uint64_t size)
+    const
 {
     const auto overlaps_bind = [&](const SparseMipTailBind& op) {
         return op.image == image && op.array_layer == array_layer && tail_offset < op.tail_offset + op.size
@@ -277,7 +274,7 @@ bool SparseBindBatch::overlaps_mip_tail(
            || std::ranges::any_of(m_mip_tail_unbinds, overlaps_unbind);
 }
 
-bool SparseBindBatch::overlaps_metadata(const ImageResource* image) const
+bool SparseBindBatch::overlaps_metadata(ImageHandle image) const
 {
     const auto overlaps = [&](const auto& op) {
         return op.image == image;

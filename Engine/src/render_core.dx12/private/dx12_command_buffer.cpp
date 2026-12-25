@@ -158,9 +158,9 @@ void Dx12CommandBuffer::begin_render_pass(const RenderPassInfo& info)
     for (const FramebufferAttachment& attachment : info.color_attachments)
     {
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        Dx12ImageResource& native_rtv_image = static_cast<Dx12ImageResource&>(*rtv.image);
+        Dx12ImageResource& native_rtv_image = Dx12Context.device->get_resources().get(rtv.image);
 
         const Dx12ImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc);
         MIZU_ASSERT(!is_depth_format(internal_rtv.format), "Can't use a rtv with a depth format as a color attachment");
@@ -197,9 +197,9 @@ void Dx12CommandBuffer::begin_render_pass(const RenderPassInfo& info)
         read_only_depth = attachment.read_only;
 
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        Dx12ImageResource& native_rtv_image = static_cast<Dx12ImageResource&>(*rtv.image);
+        Dx12ImageResource& native_rtv_image = Dx12Context.device->get_resources().get(rtv.image);
 
         const Dx12ImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc, attachment.read_only);
         MIZU_ASSERT(
@@ -777,7 +777,7 @@ static std::optional<D3D12_TEXTURE_BARRIER> get_dx12_barrier(const ImageTransiti
         return std::nullopt;
     }
 
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(info.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(info.image);
 
     const auto get_shader_sync = [&]() -> D3D12_BARRIER_SYNC {
         D3D12_BARRIER_SYNC sync = D3D12_BARRIER_SYNC_COMPUTE_SHADING | D3D12_BARRIER_SYNC_RAYTRACING;
@@ -1059,13 +1059,11 @@ void Dx12CommandBuffer::copy_buffer_to_buffer(
         native_dest.handle(), info.dst_offset, native_source.handle(), info.src_offset, info.size);
 }
 
-void Dx12CommandBuffer::copy_image_to_image(
-    const ImageResource& source,
-    const ImageResource& dest,
-    const CopyImageToImageInfo& info) const
+void Dx12CommandBuffer::copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info)
+    const
 {
-    const Dx12ImageResource& native_source = static_cast<const Dx12ImageResource&>(source);
-    const Dx12ImageResource& native_dest = static_cast<const Dx12ImageResource&>(dest);
+    const Dx12ImageResource& native_source = Dx12Context.device->get_resources().get(source);
+    const Dx12ImageResource& native_dest = Dx12Context.device->get_resources().get(dest);
 
     const D3D12_TEXTURE_COPY_LOCATION src_location{
         .pResource = native_source.handle(),
@@ -1098,15 +1096,13 @@ void Dx12CommandBuffer::copy_image_to_image(
         &dst_location, info.dest_offset.x, info.dest_offset.y, info.dest_offset.z, &src_location, &src_box);
 }
 
-void Dx12CommandBuffer::copy_buffer_to_image(
-    BufferHandle buffer,
-    const ImageResource& image,
-    const CopyBufferToImageInfo& info) const
+void Dx12CommandBuffer::copy_buffer_to_image(BufferHandle buffer, ImageHandle image, const CopyBufferToImageInfo& info)
+    const
 {
     // TODO: Support layer_count > 1 (loop over layers, advance buffer offset by layer_stride each iteration)
     // TODO: Support block-compressed formats (row pitch must be calculated in blocks, not texels)
 
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(image);
     const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     const uint32_t format_size = get_image_format_size(native_image.get_format());
@@ -1146,12 +1142,10 @@ void Dx12CommandBuffer::copy_buffer_to_image(
         &dst_location, info.image_offset.x, info.image_offset.y, info.image_offset.z, &src_location, nullptr);
 }
 
-void Dx12CommandBuffer::copy_image_to_buffer(
-    const ImageResource& image,
-    BufferHandle buffer,
-    const CopyImageToBufferInfo& info) const
+void Dx12CommandBuffer::copy_image_to_buffer(ImageHandle image, BufferHandle buffer, const CopyImageToBufferInfo& info)
+    const
 {
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(image);
     const Dx12BufferResource& native_buffer = Dx12Context.device->get_resources().get(buffer);
 
     const uint32_t bytes_per_row = info.image_extent.x * get_image_format_size(native_image.get_format());

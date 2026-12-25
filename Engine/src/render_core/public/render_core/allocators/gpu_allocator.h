@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 
 #include "mizu_render_core_module.h"
@@ -69,16 +68,10 @@ class MIZU_RENDER_CORE_API GpuAllocator
     virtual void release(const GpuAllocation& allocation) = 0;
 
     BufferHandle create_buffer(const BufferDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
-    std::shared_ptr<ImageResource> create_image(
-        const ImageDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal);
+    ImageHandle create_image(const ImageDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
 
   protected:
     Device& m_device;
-
-  private:
-    template <typename ResourceT>
-    std::shared_ptr<ResourceT> wrap_allocated(std::shared_ptr<ResourceT> resource, const GpuAllocation& allocation);
 };
 
 } // namespace Mizu

@@ -242,7 +242,7 @@ VkSparseMemoryBind get_vulkan_sparse_memory_bind(
 }
 
 VkSparseImageMemoryBind get_vulkan_sparse_image_memory_bind(
-    const ImageResource& image,
+    ImageHandle image,
     uint32_t mip_level,
     uint32_t array_layer,
     glm::uvec3 offset,
@@ -251,7 +251,7 @@ VkSparseImageMemoryBind get_vulkan_sparse_image_memory_bind(
     uint64_t memory_offset)
 {
     const VkImageAspectFlags aspect_mask =
-        is_depth_format(image.get_format()) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+        is_depth_format(image->get_format()) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 
     VkSparseImageMemoryBind bind{};
     bind.subresource = VkImageSubresource{
@@ -290,7 +290,7 @@ VkSparseMemoryBind to_vulkan_bind(const SparseBufferUnbind& unbind)
 VkSparseImageMemoryBind to_vulkan_bind(const SparseImageBind& bind)
 {
     return get_vulkan_sparse_image_memory_bind(
-        *bind.image,
+        bind.image,
         bind.mip_level,
         bind.array_layer,
         bind.offset,
@@ -302,12 +302,12 @@ VkSparseImageMemoryBind to_vulkan_bind(const SparseImageBind& bind)
 VkSparseImageMemoryBind to_vulkan_bind(const SparseImageUnbind& unbind)
 {
     return get_vulkan_sparse_image_memory_bind(
-        *unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent, VK_NULL_HANDLE, 0);
+        unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent, VK_NULL_HANDLE, 0);
 }
 
 VkSparseMemoryBind to_vulkan_bind(const SparseMipTailBind& bind)
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*bind.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(bind.image);
 
     return get_vulkan_sparse_memory_bind(
         native_image.get_mip_tail_resource_offset(bind.array_layer) + bind.tail_offset,
@@ -318,7 +318,7 @@ VkSparseMemoryBind to_vulkan_bind(const SparseMipTailBind& bind)
 
 VkSparseMemoryBind to_vulkan_bind(const SparseMipTailUnbind& unbind)
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*unbind.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(unbind.image);
 
     return get_vulkan_sparse_memory_bind(
         native_image.get_mip_tail_resource_offset(unbind.array_layer),
@@ -397,7 +397,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
 
     size_t num_metadata_regions = 0;
     const auto count_metadata_regions = [&](const auto& op) {
-        num_metadata_regions += static_cast<const VulkanImageResource&>(*op.image).get_metadata_region_count();
+        num_metadata_regions += VulkanContext.device->get_resources().get(op.image).get_metadata_region_count();
     };
     std::ranges::for_each(batch.get_metadata_binds(), count_metadata_regions);
     std::ranges::for_each(batch.get_metadata_unbinds(), count_metadata_regions);
@@ -436,7 +436,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseImageMemoryBind& bind = image_binds.emplace_back(to_vulkan_bind(op));
         image_infos.push_back(
             VkSparseImageMemoryBindInfo{
-                .image = static_cast<const VulkanImageResource&>(*op.image).handle(),
+                .image = VulkanContext.device->get_resources().get(op.image).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });
@@ -446,14 +446,14 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseMemoryBind& bind = opaque_binds.emplace_back(to_vulkan_bind(op));
         opaque_infos.push_back(
             VkSparseImageOpaqueMemoryBindInfo{
-                .image = static_cast<const VulkanImageResource&>(*op.image).handle(),
+                .image = VulkanContext.device->get_resources().get(op.image).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });
     };
 
     const auto add_metadata_op = [&](const auto& op) {
-        const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*op.image);
+        const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(op.image);
 
         const VkDeviceMemory memory = get_vulkan_metadata_memory(op);
         const uint64_t heap_offset = get_vulkan_metadata_heap_offset(op);

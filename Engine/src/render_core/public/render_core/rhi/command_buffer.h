@@ -17,6 +17,7 @@
 #include "render_core/rhi/acceleration_structure.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/descriptors.h"
+#include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/resource_view.h"
 
@@ -24,8 +25,6 @@ namespace Mizu
 {
 
 // Forward declarations
-class ImageResource;
-enum class ImageResourceState;
 struct RenderPassInfo;
 
 struct Viewport
@@ -96,14 +95,14 @@ struct BufferTransitionInfo : public ResourceTransitionInfo
 
 struct ImageTransitionInfo : public ResourceTransitionInfo
 {
-    const ImageResource& image;
+    ImageHandle image;
 
     ImageResourceState old_state;
     ImageResourceState new_state;
     ImageResourceViewDescription view_desc;
 
     ImageTransitionInfo(
-        const ImageResource& image_,
+        ImageHandle image_,
         ImageResourceState old_state_,
         ImageResourceState new_state_,
         ImageResourceViewDescription view_desc_,
@@ -291,33 +290,25 @@ class MIZU_RENDER_CORE_API CommandBuffer
         size_t size,
         size_t offset) const;
 
-    void transition_resource(const ImageResource& image, ImageResourceState old_state, ImageResourceState new_state)
-        const;
+    void transition_resource(ImageHandle image, ImageResourceState old_state, ImageResourceState new_state) const;
     void transition_resource(
-        const ImageResource& image,
+        ImageHandle image,
         ImageResourceState old_state,
         ImageResourceState new_state,
         ImageResourceViewDescription view_desc) const;
 
     virtual void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest, const CopyBufferToBufferInfo& info)
         const = 0;
-    virtual void copy_image_to_image(
-        const ImageResource& source,
-        const ImageResource& dest,
-        const CopyImageToImageInfo& info) const = 0;
-    virtual void copy_buffer_to_image(
-        BufferHandle buffer,
-        const ImageResource& image,
-        const CopyBufferToImageInfo& info) const = 0;
-    virtual void copy_image_to_buffer(
-        const ImageResource& image,
-        BufferHandle buffer,
-        const CopyImageToBufferInfo& info) const = 0;
+    virtual void copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info) const = 0;
+    virtual void copy_buffer_to_image(BufferHandle buffer, ImageHandle image, const CopyBufferToImageInfo& info)
+        const = 0;
+    virtual void copy_image_to_buffer(ImageHandle image, BufferHandle buffer, const CopyImageToBufferInfo& info)
+        const = 0;
 
     void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest) const;
-    void copy_image_to_image(const ImageResource& source, const ImageResource& dest) const;
-    void copy_buffer_to_image(BufferHandle buffer, const ImageResource& image) const;
-    void copy_image_to_buffer(const ImageResource& image, BufferHandle buffer) const;
+    void copy_image_to_image(ImageHandle source, ImageHandle dest) const;
+    void copy_buffer_to_image(BufferHandle buffer, ImageHandle image) const;
+    void copy_image_to_buffer(ImageHandle image, BufferHandle buffer) const;
 
     virtual void build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const = 0;
     virtual void build_tlas(

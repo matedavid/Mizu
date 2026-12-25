@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "base/utils/hash.h"
+#include "render_core/allocators/gpu_allocator.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/resource_view.h"
 
@@ -22,7 +23,7 @@ class Dx12ImageResource : public ImageResource
     };
     static constexpr SparseTag Sparse{};
 
-    Dx12ImageResource(const ImageDescription& desc, const MemoryPlacement& placement);
+    Dx12ImageResource(const ImageDescription& desc, ResourceMemory memory);
     Dx12ImageResource(const ImageDescription& desc, SparseTag);
     // Only used by Dx12Swapchain
     Dx12ImageResource(
@@ -70,6 +71,7 @@ class Dx12ImageResource : public ImageResource
     std::vector<D3D12_SUBRESOURCE_TILING> m_subresource_tilings{};
 
     ImageDescription m_description{};
+    ResourceMemory m_memory{};
     bool m_owns_resources = true;
 
     // Only RTV/DSV views are cached
