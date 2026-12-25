@@ -324,8 +324,7 @@ void GameRenderer::compile_render_graph_job()
     const RenderGraphBuilderCompileOptions builder_compile_options{
         *m_render_graph_transient_memory, *m_render_graph_resource_registry};
 
-    RenderGraph& render_graph = m_render_graphs[m_frame_in_flight_idx];
-    m_render_graph_builder.compile(render_graph, builder_compile_options);
+    m_render_graph_builder.compile(m_render_graph, builder_compile_options);
 }
 
 void GameRenderer::prepare_draw_lists_job() const
@@ -348,8 +347,7 @@ void GameRenderer::execute_render_graph_job()
         submit_info.waits.push_back(sparse_binds_sync);
     }
 
-    RenderGraph& render_graph = m_render_graphs[m_frame_in_flight_idx];
-    m_rendering_done = render_graph.execute(submit_info);
+    m_rendering_done = m_render_graph.execute(submit_info);
 
     meta::enum_array<CommandBufferType, SyncPoint>& frame_completion = m_frame_completion[m_frame_in_flight_idx];
     frame_completion[CommandBufferType::Graphics] =
@@ -487,7 +485,6 @@ bool GameRenderer::init_renderer()
 
     m_frame_completion.resize(m_frames_in_flight);
     m_frame_timings.resize(m_frames_in_flight);
-    m_render_graphs.resize(m_frames_in_flight);
 
     m_frame_in_flight_idx = 0;
 
@@ -526,11 +523,7 @@ void GameRenderer::shutdown_renderer()
     m_render_scene.reset();
 
     m_render_graph_builder.reset();
-
-    for (size_t i = 0; i < m_frames_in_flight; ++i)
-    {
-        m_render_graphs[i].reset();
-    }
+    m_render_graph.reset();
 
     m_frame_linear_allocator.reset();
     m_render_graph_resource_registry.reset();
