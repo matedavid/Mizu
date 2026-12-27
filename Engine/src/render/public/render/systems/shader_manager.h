@@ -19,6 +19,14 @@ enum class GraphicsApi;
 class MIZU_RENDER_API ShaderManager
 {
   public:
+    ShaderManager() = default;
+
+    ShaderManager(const ShaderManager&) = delete;
+    ShaderManager& operator=(const ShaderManager&) = delete;
+
+    ShaderManager(ShaderManager&&) = default;
+    ShaderManager& operator=(ShaderManager&&) = default;
+
     static ShaderManager& get();
     void reset();
 

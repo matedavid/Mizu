@@ -17,6 +17,12 @@ class MIZU_RENDER_API RenderGraphResourceRegistry
   public:
     RenderGraphResourceRegistry() = default;
 
+    RenderGraphResourceRegistry(const RenderGraphResourceRegistry&) = delete;
+    RenderGraphResourceRegistry& operator=(const RenderGraphResourceRegistry&) = delete;
+
+    RenderGraphResourceRegistry(RenderGraphResourceRegistry&&) = default;
+    RenderGraphResourceRegistry& operator=(RenderGraphResourceRegistry&&) = default;
+
     BufferHandle create_buffer(const BufferDescription& desc, GpuHeapHandle heap, uint64_t offset);
     ImageHandle create_image(const ImageDescription& desc, GpuHeapHandle heap, uint64_t offset);
 
