@@ -18,7 +18,7 @@ void SamplerStateCache::reset()
     m_cache.clear();
 }
 
-std::shared_ptr<SamplerState> SamplerStateCache::get_sampler_state(const SamplerStateDescription& options)
+SamplerHandle SamplerStateCache::get_sampler_state(const SamplerStateDescription& options)
 {
     const auto it = m_cache.find(options);
     if (it != m_cache.end())
@@ -26,11 +26,13 @@ std::shared_ptr<SamplerState> SamplerStateCache::get_sampler_state(const Sampler
         return it->second;
     }
 
-    const auto sampler = g_render_device->create_sampler_state(options);
-    return m_cache.insert({options, sampler}).first->second;
+    const SamplerHandle sampler = g_render_device->create_sampler(options);
+    m_cache.emplace(options, sampler);
+
+    return sampler;
 }
 
-std::shared_ptr<SamplerState> get_sampler_state(const SamplerStateDescription& desc)
+SamplerHandle get_sampler_state(const SamplerStateDescription& desc)
 {
     return SamplerStateCache::get().get_sampler_state(desc);
 }

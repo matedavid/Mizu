@@ -1,22 +1,18 @@
 #pragma once
 
 #include <limits>
-#include <memory>
 #include <optional>
 
 #include "base/debug/assert.h"
 #include "base/utils/hash.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/rhi/acceleration_structure.h"
+#include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/image_resource.h"
 
 namespace Mizu
 {
-
-// Forward declarations
-class AccelerationStructure;
-class BufferResource;
-class ImageResource;
-enum class ImageFormat;
 
 struct BufferResourceViewDescription
 {
@@ -84,84 +80,55 @@ enum class ResourceViewType
     RenderTargetView,
 };
 
-struct ResourceView
-{
-    ResourceViewType view_type{};
-    void* internal = nullptr;
-};
-
 struct BufferResourceView
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
     BufferResourceViewDescription desc{};
 
     BufferResourceView() = default;
 
-    MIZU_RENDER_CORE_API static BufferResourceView create(std::shared_ptr<BufferResource> buffer_);
+    MIZU_RENDER_CORE_API static BufferResourceView create(BufferHandle buffer_);
     MIZU_RENDER_CORE_API static BufferResourceView create(
-        std::shared_ptr<BufferResource> buffer_,
-        const BufferResourceViewDescription& desc_);
-
-    MIZU_RENDER_CORE_API static BufferResourceView create(BufferResource* buffer_);
-    MIZU_RENDER_CORE_API static BufferResourceView create(
-        BufferResource* buffer_,
+        BufferHandle buffer_,
         const BufferResourceViewDescription& desc_);
 
   private:
-    BufferResourceView(BufferResource* buffer_, const BufferResourceViewDescription& desc_)
-        : buffer(buffer_)
-        , desc(desc_)
+    BufferResourceView(BufferHandle buffer_, const BufferResourceViewDescription& desc_) : buffer(buffer_), desc(desc_)
     {
-        MIZU_ASSERT(buffer != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(buffer.is_valid(), "Trying to pass an invalid handle");
     }
 };
 
 struct ImageResourceView
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
     ImageResourceViewDescription desc{};
 
     ImageResourceView() = default;
 
-    MIZU_RENDER_CORE_API static ImageResourceView create(std::shared_ptr<ImageResource> image_);
-    MIZU_RENDER_CORE_API static ImageResourceView create(
-        std::shared_ptr<ImageResource> image_,
-        const ImageResourceViewDescription& desc_);
-
-    MIZU_RENDER_CORE_API static ImageResourceView create(ImageResource* image_);
-    MIZU_RENDER_CORE_API static ImageResourceView create(
-        ImageResource* image_,
-        const ImageResourceViewDescription& desc_);
+    MIZU_RENDER_CORE_API static ImageResourceView create(ImageHandle image_);
+    MIZU_RENDER_CORE_API static ImageResourceView create(ImageHandle image_, const ImageResourceViewDescription& desc_);
 
   private:
-    ImageResourceView(ImageResource* image_, const ImageResourceViewDescription& desc_) : image(image_), desc(desc_)
+    ImageResourceView(ImageHandle image_, const ImageResourceViewDescription& desc_) : image(image_), desc(desc_)
     {
-        MIZU_ASSERT(image != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(image.is_valid(), "Trying to pass an invalid handle");
     }
 };
 
 struct AccelerationStructureView
 {
-    AccelerationStructure* accel_struct = nullptr;
+    AccelerationStructureHandle accel_struct{};
 
     AccelerationStructureView() = default;
 
-    MIZU_RENDER_CORE_API static AccelerationStructureView create(std::shared_ptr<AccelerationStructure> accel_struct_);
+    MIZU_RENDER_CORE_API static AccelerationStructureView create(AccelerationStructureHandle accel_struct_);
 
   private:
-    AccelerationStructureView(AccelerationStructure* accel_struct_) : accel_struct(accel_struct_)
+    AccelerationStructureView(AccelerationStructureHandle accel_struct_) : accel_struct(accel_struct_)
     {
-        MIZU_ASSERT(accel_struct != nullptr, "Trying to pass nullptr");
+        MIZU_ASSERT(accel_struct.is_valid(), "Trying to pass an invalid handle");
     }
 };
 
 } // namespace Mizu
-
-template <>
-struct std::hash<Mizu::ResourceView>
-{
-    size_t operator()(const Mizu::ResourceView& view) const
-    {
-        return Mizu::hash_compute(view.internal, view.view_type);
-    }
-};

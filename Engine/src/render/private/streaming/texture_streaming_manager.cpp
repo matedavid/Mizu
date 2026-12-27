@@ -67,12 +67,18 @@ void TextureStreamingManager::update(const StreamingContext& context)
             math::ceil_div(static_cast<uint32_t>(m_streamable_textures.size()), TEXTURE_FRAMES_TO_UPDATE);
     }
 
-    for (TextureAssetHandle handle : m_dirty_handles)
+    for (auto it = m_dirty_handles.begin(); it != m_dirty_handles.end();)
     {
-        refresh(handle, context);
+        const bool needs_streaming = refresh(*it, context);
+        if (needs_streaming)
+        {
+            ++it;
+        }
+        else
+        {
+            it = m_dirty_handles.erase(it);
+        }
     }
-
-    m_dirty_handles.clear();
 
     for (uint32_t i = 0; i < m_iterations_per_update; ++i)
     {
@@ -372,7 +378,7 @@ bool TextureStreamingManager::is_drawable(TextureAssetHandle handle) const
     return payload != nullptr && payload->resident_level > 0;
 }
 
-void TextureStreamingManager::refresh(TextureAssetHandle handle, const StreamingContext& context)
+bool TextureStreamingManager::refresh(TextureAssetHandle handle, const StreamingContext& context)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -381,7 +387,7 @@ void TextureStreamingManager::refresh(TextureAssetHandle handle, const Streaming
     if (status == ResidencyStatus::Loading)
     {
         // If currently streaming, ignore and defer to a next frame to prevent race conditions
-        return;
+        return true;
     }
 
     // Check if there is already a pending request for this texture handle
@@ -389,7 +395,7 @@ void TextureStreamingManager::refresh(TextureAssetHandle handle, const Streaming
     // single, max, request
     if (has_pending_request_for_handle(handle))
     {
-        return;
+        return true;
     }
 
     const uint32_t references = m_residency.get_references(handle);
@@ -399,27 +405,27 @@ void TextureStreamingManager::refresh(TextureAssetHandle handle, const Streaming
     if (references == 0 && payload->resident_level == 0)
     {
         unregister_texture(handle);
-        return;
+        return false;
     }
 
     TextureEntry* entry = find_entry(handle);
     if (entry == nullptr)
     {
         MIZU_UNREACHABLE("Failed to find texture entry for handle: {}", handle.get_id());
-        return;
+        return false;
     }
 
     const std::optional<EvaluateResult> result = evaluate(handle, *entry, context, *payload, references);
     if (!result.has_value())
     {
         entry->residency_request_since_frame.reset();
-        return;
+        return false;
     }
 
     if (result->desired_level == payload->resident_level)
     {
         entry->residency_request_since_frame.reset();
-        return;
+        return false;
     }
 
     if (!entry->residency_request_since_frame.has_value())
@@ -436,6 +442,8 @@ void TextureStreamingManager::refresh(TextureAssetHandle handle, const Streaming
         .score = result->score + streaming_age_score(entry->residency_request_since_frame, context.frame.frame_num),
         .staging_size_bytes = result->staging_size_bytes,
     });
+
+    return true;
 }
 
 auto TextureStreamingManager::evaluate(

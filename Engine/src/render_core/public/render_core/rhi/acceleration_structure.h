@@ -1,7 +1,6 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,14 +10,18 @@
 #include "base/utils/enum_utils.h"
 
 #include "mizu_render_core_module.h"
+#include "render_core/definitions/resource.h"
+#include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
-#include "render_core/rhi/resource_view.h"
 
 namespace Mizu
 {
 
 // Forward declarations
-class BufferResource;
+class AccelerationStructure;
+
+using AccelerationStructureHandle = Handle<AccelerationStructure>;
 
 enum class AccelerationStructureResourceState
 {
@@ -36,7 +39,7 @@ struct AccelerationStructureBuildSizes
 
 struct AccelerationStructureInstanceData
 {
-    std::shared_ptr<AccelerationStructure> blas;
+    AccelerationStructureHandle blas{};
     glm::mat4 transform;
 };
 
@@ -59,13 +62,13 @@ class AccelerationStructureGeometry
   public:
     struct TrianglesDescription
     {
-        std::shared_ptr<BufferResource> vertex_buffer = nullptr;
+        BufferHandle vertex_buffer{};
         uint64_t vertex_offset = 0;
         uint32_t vertex_count = 0;
         ImageFormat vertex_format = ImageFormat::R32G32B32_SFLOAT;
         uint32_t vertex_stride = 0;
 
-        std::shared_ptr<BufferResource> index_buffer = nullptr;
+        BufferHandle index_buffer{};
         uint64_t index_offset = 0;
         uint32_t index_count = 0;
         IndexBufferFormat index_format = IndexBufferFormat::UInt32;
@@ -79,12 +82,12 @@ class AccelerationStructureGeometry
     }
 
     static AccelerationStructureGeometry triangles(
-        std::shared_ptr<BufferResource> vertex_buffer,
+        BufferHandle vertex_buffer,
         uint64_t vertex_offset,
         uint32_t vertex_count,
         ImageFormat vertex_format,
         uint32_t vertex_stride,
-        std::shared_ptr<BufferResource> index_buffer,
+        BufferHandle index_buffer,
         uint64_t index_offset,
         uint32_t index_count,
         IndexBufferFormat index_format)

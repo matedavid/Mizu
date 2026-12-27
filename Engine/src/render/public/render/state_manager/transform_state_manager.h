@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/epsilon.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "state_manager/base_state_manager.h"
 
@@ -11,41 +12,34 @@
 namespace Mizu
 {
 
+MIZU_STATE_MANAGER_CREATE_HANDLE(TransformHandle);
+
 struct TransformStaticState
 {
+    TransformHandle parent{};
 };
 
 struct TransformDynamicState
 {
     glm::vec3 translation{0.0};
-    glm::vec3 rotation{0.0};
+    glm::quat rotation = glm::identity<glm::quat>();
     glm::vec3 scale{1.0f};
 
     bool has_changed(const TransformDynamicState& previous) const
     {
         constexpr float epsilon = glm::epsilon<float>();
-        constexpr float pi = glm::pi<float>();
 
         const auto vec3_equal = [&](const glm::vec3& a, const glm::vec3& b, float eps) {
             return glm::all(glm::epsilonEqual(a, b, eps));
         };
 
-        const auto wrap_angle = [&](float angle) -> float {
-            angle = std::fmod(angle, 2.0f * pi);
-            if (angle < -pi)
-                angle += 2.0f * pi;
-            if (angle >= pi)
-                angle -= 2.0f * pi;
-
-            return angle;
-        };
-
-        const auto wrap_euler = [&](const glm::vec3& euler) -> glm::vec3 {
-            return {wrap_angle(euler.x), wrap_angle(euler.y), wrap_angle(euler.z)};
+        // q and -q represent the same rotation
+        const auto quat_equal = [&](const glm::quat& a, const glm::quat& b, float eps) {
+            return glm::all(glm::epsilonEqual(a, b, eps)) || glm::all(glm::epsilonEqual(a, -b, eps));
         };
 
         const bool translation_changed = !vec3_equal(translation, previous.translation, epsilon);
-        const bool rotation_changed = !vec3_equal(wrap_euler(rotation), wrap_euler(previous.rotation), epsilon);
+        const bool rotation_changed = !quat_equal(rotation, previous.rotation, epsilon);
         const bool scale_changed = !vec3_equal(scale, previous.scale, epsilon);
 
         return translation_changed || rotation_changed || scale_changed;
@@ -57,14 +51,12 @@ struct TransformDynamicState
 
         TransformDynamicState ds{};
         ds.translation = glm::mix(translation, target.translation, falpha);
-        ds.rotation = glm::mix(rotation, target.rotation, falpha);
+        ds.rotation = glm::slerp(rotation, target.rotation, falpha);
         ds.scale = glm::mix(scale, target.scale, falpha);
 
         return ds;
     }
 };
-
-MIZU_STATE_MANAGER_CREATE_HANDLE(TransformHandle);
 
 struct TransformConfig : BaseStateManagerConfig
 {

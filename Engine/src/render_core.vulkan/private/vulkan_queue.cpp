@@ -37,7 +37,7 @@ VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(VkSemaphore semaphore, uint64
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(const SyncPoint& point)
 {
     MIZU_ASSERT(point.is_valid(), "Can't create semaphore submit info from an invalid SyncPoint");
-    return vulkan_semaphore_submit_info(static_cast<const VulkanFence*>(point.fence)->handle(), point.value);
+    return vulkan_semaphore_submit_info(VulkanContext.device->get_resources().get(point.fence).handle(), point.value);
 }
 
 #if MIZU_PROFILING_ENABLED
@@ -104,7 +104,7 @@ VulkanQueue::VulkanQueue(VkQueue queue, uint32_t queue_family, CommandBufferType
     , m_family(queue_family)
     , m_type(type)
 {
-    m_fence = std::make_unique<VulkanFence>(0);
+    m_fence = VulkanContext.device->create_fence();
 
 #if MIZU_PROFILING_ENABLED
     const std::string_view name = get_tracy_context_name(m_type);
@@ -138,7 +138,7 @@ VulkanQueue::~VulkanQueue()
 #endif
 }
 
-SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)
+SyncPoint VulkanQueue::submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -150,15 +150,16 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
         MAX_COMMAND_BUFFERS);
 
     inplace_vector<VkCommandBufferSubmitInfo, MAX_COMMAND_BUFFERS> command_buffer_infos;
-    for (const CommandBuffer* command_buffer : command_buffers)
+    for (const CommandBufferHandle command_buffer : command_buffers)
     {
+        const VulkanCommandBuffer& native_command_buffer = VulkanContext.device->get_resources().get(command_buffer);
         MIZU_ASSERT(
-            &VulkanContext.device->get_native_queue(command_buffer->get_type()) == this,
+            &VulkanContext.device->get_native_queue(native_command_buffer.get_type()) == this,
             "Command buffer can't be submitted to this queue");
 
         VkCommandBufferSubmitInfo command_buffer_info{};
         command_buffer_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-        command_buffer_info.commandBuffer = static_cast<const VulkanCommandBuffer*>(command_buffer)->handle();
+        command_buffer_info.commandBuffer = native_command_buffer.handle();
         command_buffer_info.deviceMask = 0;
 
         command_buffer_infos.push_back(command_buffer_info);
@@ -175,7 +176,8 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
     }
 
     m_last_value += 1;
-    signals.push_back(vulkan_semaphore_submit_info(m_fence->handle(), m_last_value));
+    signals.push_back(
+        vulkan_semaphore_submit_info(VulkanContext.device->get_resources().get(m_fence).handle(), m_last_value));
 
 #if MIZU_PROFILING_ENABLED
     if (!m_profiling_slots.empty())
@@ -183,9 +185,10 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
         // Track the last submission using each slot, so collect_profiling_data only resets it once that work has
         // finished. The frame wait in prepare_frame doesn't cover submissions made outside the frame (e.g. async
         // uploads from job threads).
-        for (const CommandBuffer* command_buffer : command_buffers)
+        for (const CommandBufferHandle command_buffer : command_buffers)
         {
-            const VulkanCommandBuffer& native_command_buffer = static_cast<const VulkanCommandBuffer&>(*command_buffer);
+            const VulkanCommandBuffer& native_command_buffer =
+                VulkanContext.device->get_resources().get(command_buffer);
 
             const uint32_t frame_in_flight_idx = native_command_buffer.get_profiling_frame_idx();
             m_profiling_slots[frame_in_flight_idx].last_submitted_value = m_last_value;
@@ -209,16 +212,16 @@ SyncPoint VulkanQueue::submit(std::span<CommandBuffer*> command_buffers, const S
 
     m_pending_waits.clear();
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 namespace
 {
 
-VkDeviceMemory get_vulkan_heap_memory(const GpuHeap* heap)
+VkDeviceMemory get_vulkan_heap_memory(GpuHeapHandle heap)
 {
-    MIZU_ASSERT(heap != nullptr, "Sparse bind requires a valid heap");
-    return static_cast<const VulkanGpuHeap*>(heap)->handle();
+    MIZU_ASSERT(heap.is_valid(), "Sparse bind requires a valid heap");
+    return VulkanContext.device->get_resources().get(heap).handle();
 }
 
 VkSparseMemoryBind get_vulkan_sparse_memory_bind(
@@ -239,7 +242,7 @@ VkSparseMemoryBind get_vulkan_sparse_memory_bind(
 }
 
 VkSparseImageMemoryBind get_vulkan_sparse_image_memory_bind(
-    const ImageResource& image,
+    ImageHandle image,
     uint32_t mip_level,
     uint32_t array_layer,
     glm::uvec3 offset,
@@ -248,7 +251,7 @@ VkSparseImageMemoryBind get_vulkan_sparse_image_memory_bind(
     uint64_t memory_offset)
 {
     const VkImageAspectFlags aspect_mask =
-        is_depth_format(image.get_format()) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+        is_depth_format(image->get_format()) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 
     VkSparseImageMemoryBind bind{};
     bind.subresource = VkImageSubresource{
@@ -287,7 +290,7 @@ VkSparseMemoryBind to_vulkan_bind(const SparseBufferUnbind& unbind)
 VkSparseImageMemoryBind to_vulkan_bind(const SparseImageBind& bind)
 {
     return get_vulkan_sparse_image_memory_bind(
-        *bind.image,
+        bind.image,
         bind.mip_level,
         bind.array_layer,
         bind.offset,
@@ -299,12 +302,12 @@ VkSparseImageMemoryBind to_vulkan_bind(const SparseImageBind& bind)
 VkSparseImageMemoryBind to_vulkan_bind(const SparseImageUnbind& unbind)
 {
     return get_vulkan_sparse_image_memory_bind(
-        *unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent, VK_NULL_HANDLE, 0);
+        unbind.image, unbind.mip_level, unbind.array_layer, unbind.offset, unbind.extent, VK_NULL_HANDLE, 0);
 }
 
 VkSparseMemoryBind to_vulkan_bind(const SparseMipTailBind& bind)
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*bind.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(bind.image);
 
     return get_vulkan_sparse_memory_bind(
         native_image.get_mip_tail_resource_offset(bind.array_layer) + bind.tail_offset,
@@ -315,7 +318,7 @@ VkSparseMemoryBind to_vulkan_bind(const SparseMipTailBind& bind)
 
 VkSparseMemoryBind to_vulkan_bind(const SparseMipTailUnbind& unbind)
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*unbind.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(unbind.image);
 
     return get_vulkan_sparse_memory_bind(
         native_image.get_mip_tail_resource_offset(unbind.array_layer),
@@ -394,7 +397,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
 
     size_t num_metadata_regions = 0;
     const auto count_metadata_regions = [&](const auto& op) {
-        num_metadata_regions += static_cast<const VulkanImageResource&>(*op.image).get_metadata_region_count();
+        num_metadata_regions += VulkanContext.device->get_resources().get(op.image).get_metadata_region_count();
     };
     std::ranges::for_each(batch.get_metadata_binds(), count_metadata_regions);
     std::ranges::for_each(batch.get_metadata_unbinds(), count_metadata_regions);
@@ -423,7 +426,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseMemoryBind& bind = buffer_binds.emplace_back(to_vulkan_bind(op));
         buffer_infos.push_back(
             VkSparseBufferMemoryBindInfo{
-                .buffer = static_cast<const VulkanBufferResource&>(*op.buffer).handle(),
+                .buffer = VulkanContext.device->get_resources().get(op.buffer).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });
@@ -433,7 +436,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseImageMemoryBind& bind = image_binds.emplace_back(to_vulkan_bind(op));
         image_infos.push_back(
             VkSparseImageMemoryBindInfo{
-                .image = static_cast<const VulkanImageResource&>(*op.image).handle(),
+                .image = VulkanContext.device->get_resources().get(op.image).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });
@@ -443,14 +446,14 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         const VkSparseMemoryBind& bind = opaque_binds.emplace_back(to_vulkan_bind(op));
         opaque_infos.push_back(
             VkSparseImageOpaqueMemoryBindInfo{
-                .image = static_cast<const VulkanImageResource&>(*op.image).handle(),
+                .image = VulkanContext.device->get_resources().get(op.image).handle(),
                 .bindCount = 1,
                 .pBinds = &bind,
             });
     };
 
     const auto add_metadata_op = [&](const auto& op) {
-        const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(*op.image);
+        const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(op.image);
 
         const VkDeviceMemory memory = get_vulkan_metadata_memory(op);
         const uint64_t heap_offset = get_vulkan_metadata_heap_offset(op);
@@ -499,10 +502,10 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
         sync.add_wait(wait.semaphore, wait.value);
 
     m_last_value += 1;
-    sync.add_signal(m_fence->handle(), m_last_value);
+    sync.add_signal(VulkanContext.device->get_resources().get(m_fence).handle(), m_last_value);
 
     for (const SyncPoint& signal : info.signals)
-        sync.add_signal(static_cast<const VulkanFence*>(signal.fence)->handle(), signal.value);
+        sync.add_signal(VulkanContext.device->get_resources().get(signal.fence).handle(), signal.value);
 
     VkBindSparseInfo bind_info = sync.build();
     bind_info.bufferBindCount = static_cast<uint32_t>(buffer_infos.size());
@@ -516,7 +519,7 @@ SyncPoint VulkanQueue::bind_sparse(const SparseBindBatch& batch, const SubmitInf
 
     m_pending_waits.clear();
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void VulkanQueue::wait(const SyncPoint& point)
@@ -531,7 +534,7 @@ void VulkanQueue::wait(const SyncPoint& point)
 SyncPoint VulkanQueue::get_last_submitted() const
 {
     const std::lock_guard lock(m_mutex);
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void VulkanQueue::wait_idle()

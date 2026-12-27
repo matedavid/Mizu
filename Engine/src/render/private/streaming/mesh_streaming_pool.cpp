@@ -248,8 +248,8 @@ MeshStreamingPool::MeshStreamingPool(
     m_vertex_allocator.init(vertex_buffer_size);
     m_index_allocator.init(index_buffer_size);
 
-    const auto is_page_compatible = [page_size](const BufferResource& buffer) {
-        const uint64_t alignment = buffer.get_memory_requirements().alignment;
+    const auto is_page_compatible = [page_size](BufferHandle buffer) {
+        const uint64_t alignment = buffer->get_memory_requirements().alignment;
         return alignment != 0 && page_size % alignment == 0;
     };
 
@@ -260,17 +260,17 @@ MeshStreamingPool::MeshStreamingPool(
         m_vertex_buffer = g_render_device->create_sparse_buffer(vertex_buffer_desc);
         m_index_buffer = g_render_device->create_sparse_buffer(index_buffer_desc);
 
-        const bool vertex_compatible = is_page_compatible(*m_vertex_buffer);
-        const bool index_compatible = is_page_compatible(*m_index_buffer);
+        const bool vertex_compatible = is_page_compatible(m_vertex_buffer);
+        const bool index_compatible = is_page_compatible(m_index_buffer);
 
         if (vertex_compatible && index_compatible)
         {
             m_backing = ResourceBacking::Sparse;
 
-            m_vertex_page_table.buffer = m_vertex_buffer.get();
+            m_vertex_page_table.buffer = m_vertex_buffer;
             m_vertex_page_table.slots.resize(vertex_buffer_size / page_size);
 
-            m_index_page_table.buffer = m_index_buffer.get();
+            m_index_page_table.buffer = m_index_buffer;
             m_index_page_table.slots.resize(index_buffer_size / page_size);
 
             return;
@@ -520,7 +520,7 @@ void MeshStreamingPool::abort_residency_update(MeshAssetHandle handle)
 
 static void record_pending_copy(
     CommandBuffer& command,
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t src_offset,
     uint64_t dst_offset,
     uint64_t size)
@@ -542,9 +542,9 @@ static void record_pending_copy(
 static void record_lods_upload(
     const MeshAssetMetadata& metadata,
     const MeshUploadData& upload,
-    const BufferResource& vertex_buffer,
+    BufferHandle vertex_buffer,
     uint64_t vertex_offset,
-    const BufferResource& index_buffer,
+    BufferHandle index_buffer,
     uint64_t index_offset,
     CommandBuffer& command,
     FrameLinearAllocator& frame_allocator)
@@ -565,7 +565,7 @@ static void record_lods_upload(
     const FrameAllocation allocation = frame_allocator.allocate(range_file_size, alignment, sizeof(uint8_t));
     allocation.upload(upload.data.first(range_file_size));
 
-    const BufferResource& staging_buffer = *frame_allocator.get_buffer();
+    const BufferHandle staging_buffer = frame_allocator.get_buffer();
     const uint64_t staging_offset = allocation.view.desc.offset;
 
     for (uint8_t lod = upload.new_first_lod; lod < upload.old_first_lod; ++lod)
@@ -625,7 +625,7 @@ void MeshStreamingPool::record_gpu_upload(
     {
         const BufferRange& pending_copy_range = *entry->pending_copy_vertex_range;
         record_pending_copy(
-            command, *m_vertex_buffer, pending_copy_range.offset, entry->vertex_range.offset, pending_copy_range.size);
+            command, m_vertex_buffer, pending_copy_range.offset, entry->vertex_range.offset, pending_copy_range.size);
 
         release_range_delayed(m_vertex_allocator, pending_copy_range);
         entry->pending_copy_vertex_range.reset();
@@ -635,7 +635,7 @@ void MeshStreamingPool::record_gpu_upload(
     {
         const BufferRange& pending_copy_range = *entry->pending_copy_index_range;
         record_pending_copy(
-            command, *m_index_buffer, pending_copy_range.offset, entry->index_range.offset, pending_copy_range.size);
+            command, m_index_buffer, pending_copy_range.offset, entry->index_range.offset, pending_copy_range.size);
 
         release_range_delayed(m_index_allocator, pending_copy_range);
         entry->pending_copy_index_range.reset();
@@ -644,9 +644,9 @@ void MeshStreamingPool::record_gpu_upload(
     record_lods_upload(
         metadata,
         upload,
-        *m_vertex_buffer,
+        m_vertex_buffer,
         entry->vertex_range.offset,
-        *m_index_buffer,
+        m_index_buffer,
         entry->index_range.offset,
         command,
         frame_allocator);

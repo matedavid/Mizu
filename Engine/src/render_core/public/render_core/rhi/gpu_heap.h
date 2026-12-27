@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "mizu_render_core_module.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/memory.h"
 
 namespace Mizu
@@ -41,9 +42,11 @@ class GpuHeap
     std::string_view get_name() const { return get_description().name; }
 };
 
+using GpuHeapHandle = Handle<GpuHeap>;
+
 struct MemoryPlacement
 {
-    GpuHeap* heap = nullptr;
+    GpuHeapHandle heap{};
     uint64_t offset = 0;
 };
 

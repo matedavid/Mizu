@@ -24,8 +24,8 @@ class IRhiWindow
     virtual void* create_dx12_window_handle() const = 0;
 #endif
 
-    virtual uint32_t get_width() const = 0;
-    virtual uint32_t get_height() const = 0;
+    virtual uint32_t get_framebuffer_width() const = 0;
+    virtual uint32_t get_framebuffer_height() const = 0;
 };
 
 } // namespace Mizu

@@ -20,8 +20,8 @@ struct Vertex
     glm::vec2 tex_coord;
 };
 
-static std::shared_ptr<BufferResource> s_triangle_buffer;
-static std::shared_ptr<BufferResource> s_quad_buffer;
+static UniqueHandle<BufferResource> s_triangle_buffer;
+static UniqueHandle<BufferResource> s_quad_buffer;
 
 bool init()
 {
@@ -53,7 +53,7 @@ bool init()
         s_quad_buffer = BufferUtils::create_vertex_buffer(std::span<const Vertex>(vertex_data), "FullscreenQuad");
     }
 
-    return s_triangle_buffer != nullptr && s_quad_buffer != nullptr;
+    return s_triangle_buffer.is_valid() && s_quad_buffer.is_valid();
 }
 
 void shutdown()
@@ -64,13 +64,13 @@ void shutdown()
 
 void draw_fullscreen_triangle(CommandBuffer& command)
 {
-    command.bind_vertex_buffer(*s_triangle_buffer);
+    command.bind_vertex_buffer(s_triangle_buffer);
     command.draw(3, 0);
 }
 
 void draw_fullscreen_quad(CommandBuffer& command)
 {
-    command.bind_vertex_buffer(*s_quad_buffer);
+    command.bind_vertex_buffer(s_quad_buffer);
     command.draw(6, 0);
 }
 

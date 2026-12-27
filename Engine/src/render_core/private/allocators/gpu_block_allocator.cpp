@@ -22,7 +22,7 @@ static uint64_t make_pool_key(HeapDomain domain, MemoryTypeId memory_type, GpuRe
     // clang-format on
 }
 
-GpuBlockAllocator::GpuBlockAllocator(const Device& device, GpuBlockAllocatorDescription desc)
+GpuBlockAllocator::GpuBlockAllocator(Device& device, GpuBlockAllocatorDescription desc)
     : GpuAllocator(device)
     , m_description(std::move(desc))
 {
@@ -65,7 +65,7 @@ std::optional<GpuAllocation> GpuBlockAllocator::allocate(
         m_num_allocations += 1;
 
         return GpuAllocation{
-            .placement = MemoryPlacement{.heap = block.heap.get(), .offset = 0},
+            .placement = MemoryPlacement{.heap = block.heap, .offset = 0},
             .size = reqs.size,
             .handle = block_id,
         };
@@ -102,7 +102,7 @@ std::optional<GpuAllocation> GpuBlockAllocator::allocate(
     m_num_allocations += 1;
 
     return GpuAllocation{
-        .placement = MemoryPlacement{.heap = block.heap.get(), .offset = best_offset},
+        .placement = MemoryPlacement{.heap = block.heap, .offset = best_offset},
         .size = reqs.size,
         .handle = best_block_id,
     };
@@ -118,7 +118,7 @@ void GpuBlockAllocator::release(const GpuAllocation& allocation)
     MIZU_ASSERT(it != m_blocks.end(), "Releasing an allocation that does not belong to '{}'", m_description.name);
 
     Block& block = it->second;
-    MIZU_ASSERT(block.heap.get() == allocation.placement.heap, "Allocation heap does not match its block");
+    MIZU_ASSERT(block.heap == allocation.placement.heap, "Allocation heap does not match its block");
 
     free_range(block, allocation.placement.offset, allocation.size);
     m_num_allocations -= 1;

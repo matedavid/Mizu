@@ -3,14 +3,15 @@
 #include <memory>
 #include <mutex>
 #include <stack>
-#include <thread>
-#include <unordered_map>
 #include <vector>
 
+#include "base/reflection/enum_traits.h"
 #include "render_core/rhi/device.h"
 
+#include "dx12_command_buffer.h"
 #include "dx12_core.h"
 #include "dx12_queue.h"
+#include "dx12_resources.h"
 
 namespace Mizu::Dx12
 {
@@ -27,10 +28,8 @@ class Dx12Device : public Device
     bool is_queue_available(CommandBufferType type) const;
     Dx12Queue& get_native_queue(CommandBufferType type) const;
 
-    ID3D12GraphicsCommandList7* allocate_command_list(CommandBufferType type, uint32_t frame_in_flight_idx);
-    void free_command_list(ID3D12GraphicsCommandList7* command_list, CommandBufferType type);
-
-    ID3D12CommandAllocator* get_thread_command_allocator(CommandBufferType type, uint32_t frame_in_flight_idx);
+    Dx12CommandListAllocation allocate_command_list(CommandBufferType type);
+    void free_command_list(const Dx12CommandListAllocation& allocation, CommandBufferType type);
 
     D3D12_FEATURE_DATA_D3D12_OPTIONS get_feature_data_options() const { return m_feature_data_options; }
 
@@ -61,38 +60,37 @@ class Dx12Device : public Device
     using Device::create_buffer;
     using Device::create_image;
 
-    std::shared_ptr<BufferResource> create_buffer(const BufferDescription& desc, const MemoryPlacement& placement)
-        const override;
-    std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-        const override;
+    BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) override;
+    ImageHandle create_image(const ImageDescription& desc, ResourceMemory memory) override;
 
-    std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const override;
-    std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const override;
+    BufferHandle create_sparse_buffer(const BufferDescription& desc) override;
+    ImageHandle create_sparse_image(const ImageDescription& desc) override;
 
-    std::shared_ptr<AccelerationStructure> create_acceleration_structure(
-        const AccelerationStructureDescription& desc) const override;
+    AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) override;
 
-    std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
-    std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const override;
-    std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const override;
+    CommandBufferHandle create_command_buffer(CommandBufferType type) override;
+    ShaderHandle create_shader(const ShaderDescription& desc) override;
+    SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 
-    std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const RayTracingPipelineDescription& desc) const override;
+    PipelineHandle create_pipeline(const GraphicsPipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const ComputePipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const RayTracingPipelineDescription& desc) override;
 
     DescriptorSetLayoutHandle create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const override;
     PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const override;
 
-    std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+    DescriptorSetHandle allocate_descriptor_set(
         DescriptorSetLayoutHandle layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const override;
+        uint32_t variable_count = 0) override;
 
-    std::shared_ptr<Fence> create_fence(uint64_t initial_value) const override;
+    FenceHandle create_fence(uint64_t initial_value = 0) override;
 
-    std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const override;
+    SwapchainHandle create_swapchain(const SwapchainDescription& desc) override;
 
-    std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const override;
+    GpuHeapHandle create_gpu_heap(const GpuHeapDescription& desc) override;
+
+    Dx12Resources& get_resources() const { return *m_resources; }
 
     // Memory
 
@@ -116,44 +114,13 @@ class Dx12Device : public Device
     Dx12Queue* m_compute_queue = nullptr;
     Dx12Queue* m_transfer_queue = nullptr;
 
-    struct ThreadCommandInfo
-    {
-        struct Type
-        {
-            std::vector<ID3D12CommandAllocator*> command_allocators{};
-            std::stack<ID3D12GraphicsCommandList7*> available_command_buffers{};
-            uint32_t command_buffers_in_usage = 0;
-        };
+    std::unique_ptr<Dx12Resources> m_resources;
 
-        Type graphics;
-        Type compute;
-        Type transfer;
-
-        Type& get_type(CommandBufferType type)
-        {
-            switch (type)
-            {
-            case CommandBufferType::Graphics:
-                return graphics;
-            case CommandBufferType::Compute:
-                return compute;
-            case CommandBufferType::Transfer:
-                return transfer;
-            }
-
-            MIZU_UNREACHABLE("Invalid CommandBufferType");
-        }
-    };
-
-    std::vector<ThreadCommandInfo> m_per_thread_command_info;
-    std::stack<uint32_t> m_available_per_thread_command_info_idx;
-    std::unordered_map<std::thread::id, uint32_t> m_thread_to_command_info_map;
-    std::mutex m_assign_thread_info_mutex;
+    meta::enum_array<CommandBufferType, std::stack<Dx12CommandListAllocation>> m_available_command_lists{};
+    std::mutex m_available_command_lists_mutex;
 
     void create_queues();
-    void create_per_thread_command_info();
-    ThreadCommandInfo create_thread_command_info();
-    ThreadCommandInfo::Type& get_thread_command_info(std::thread::id id, CommandBufferType type);
+    Dx12CommandListAllocation create_command_list_allocation(CommandBufferType type) const;
     void retrieve_device_capabilities();
 };
 

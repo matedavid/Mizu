@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <limits>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -102,15 +101,15 @@ class TextureStreamingPool
     struct ResidencyInfo
     {
         uint8_t resident_mips = 0;
-        std::shared_ptr<ImageResource> texture = nullptr;
+        UniqueHandle<ImageResource> texture{};
         std::vector<uint8_t> acquired_mips{};
     };
 
     struct TextureEntry
     {
-        std::shared_ptr<ImageResource> texture = nullptr;
+        UniqueHandle<ImageResource> texture{};
         // Only used for placed resources
-        std::shared_ptr<ImageResource> old_texture = nullptr;
+        UniqueHandle<ImageResource> old_texture{};
 
         ResourceBacking backing = ResourceBacking::Placed;
         uint8_t resident_mips = 0;
@@ -127,7 +126,6 @@ class TextureStreamingPool
 
     struct PendingRelease
     {
-        std::shared_ptr<ImageResource> texture = nullptr;
         std::vector<GpuPage> pages{};
         uint32_t frames = 0;
     };
@@ -172,9 +170,8 @@ class TextureStreamingPool
     void release_sparse_pages(TextureAssetHandle handle, TextureEntry& entry, uint8_t mip);
 
     void enqueue_sparse_binds(const TextureEntry& entry, uint8_t mip);
-    void enqueue_sparse_unbinds(ImageResource& texture, uint8_t mip);
+    void enqueue_sparse_unbinds(ImageHandle texture, uint8_t mip);
 
-    void release_delayed(std::shared_ptr<ImageResource> texture);
     void process_pending_page_releases();
 
     ImageDescription create_image_description(

@@ -10,7 +10,7 @@ void validate_placement(
     const MemoryRequirements& reqs,
     std::string_view resource_name)
 {
-    MIZU_ASSERT(placement.heap != nullptr, "Trying to place resource '{}' without a heap", resource_name);
+    MIZU_ASSERT(placement.heap.is_valid(), "Trying to place resource '{}' without a heap", resource_name);
     MIZU_ASSERT(
         reqs.alignment == 0 || placement.offset % reqs.alignment == 0,
         "Placement offset {} of resource '{}' is not aligned to {}",

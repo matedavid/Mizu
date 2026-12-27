@@ -7,8 +7,8 @@ namespace Mizu
 
 static glm::uvec2 get_attachment_extent(const FramebufferAttachment& attachment)
 {
-    const ImageResource& image = *attachment.rtv.image;
-    return compute_mip_size(image.get_width(), image.get_height(), attachment.rtv.desc.mip_base);
+    const ImageHandle image = attachment.rtv.image;
+    return compute_mip_size(image->get_width(), image->get_height(), attachment.rtv.desc.mip_base);
 }
 
 FramebufferInfo create_framebuffer_info(const RenderPassInfo& info)
@@ -37,9 +37,8 @@ glm::uvec2 get_render_pass_extent(const RenderPassInfo& info)
         !info.color_attachments.empty() || info.depth_stencil_attachment.has_value(),
         "RenderPass must have at least one attachment");
 
-    const glm::uvec2 extent = !info.color_attachments.empty()
-                                  ? get_attachment_extent(info.color_attachments[0])
-                                  : get_attachment_extent(*info.depth_stencil_attachment);
+    const glm::uvec2 extent = !info.color_attachments.empty() ? get_attachment_extent(info.color_attachments[0])
+                                                              : get_attachment_extent(*info.depth_stencil_attachment);
 
 #if MIZU_DEBUG
     for (const FramebufferAttachment& attachment : info.color_attachments)

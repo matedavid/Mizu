@@ -1,13 +1,14 @@
 #pragma once
 
+#include <mutex>
 #include <unordered_map>
 
 #include "base/utils/hash.h"
+#include "render_core/allocators/gpu_allocator.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/resource_view.h"
 
 #include "vulkan_core.h"
-#include "vulkan_gpu_heap.h"
 #include "vulkan_resource_view.h"
 #include "vulkan_types.h"
 
@@ -22,7 +23,7 @@ class VulkanImageResource : public ImageResource
     };
     static constexpr SparseTag Sparse{};
 
-    VulkanImageResource(const ImageDescription& desc, const MemoryPlacement& placement);
+    VulkanImageResource(const ImageDescription& desc, ResourceMemory memory);
     VulkanImageResource(const ImageDescription& desc, SparseTag);
     // Only used by VulkanSwapchain
     VulkanImageResource(
@@ -70,6 +71,7 @@ class VulkanImageResource : public ImageResource
     uint32_t m_metadata_region_count = 0;
 
     ImageDescription m_description{};
+    ResourceMemory m_memory{};
     bool m_owns_resources = true;
 
     struct ResourceViewKey
@@ -86,6 +88,7 @@ class VulkanImageResource : public ImageResource
     };
 
     std::unordered_map<ResourceViewKey, VulkanImageResourceView, ResourceViewKeyHasher> m_resource_views;
+    std::mutex m_resource_views_mutex;
 
     void init_memory_requirements();
     VulkanImageResourceView get_or_create_resource_view(

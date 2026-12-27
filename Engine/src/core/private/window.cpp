@@ -40,8 +40,13 @@ Window::Window(std::string_view title, uint32_t width, uint32_t height, Graphics
     int32_t framebuffer_width, framebuffer_height;
     glfwGetFramebufferSize(m_window, &framebuffer_width, &framebuffer_height);
 
-    m_data.width = static_cast<uint32_t>(framebuffer_width);
-    m_data.height = static_cast<uint32_t>(framebuffer_height);
+    int32_t window_width, window_height;
+    glfwGetWindowSize(m_window, &window_width, &window_height);
+
+    m_data.framebuffer_width = static_cast<uint32_t>(framebuffer_width);
+    m_data.framebuffer_height = static_cast<uint32_t>(framebuffer_height);
+    m_data.window_width = static_cast<uint32_t>(window_width);
+    m_data.window_height = static_cast<uint32_t>(window_height);
     m_data.mouse_position = glm::vec2(0.0f);
     m_data.mouse_change = glm::vec2(0.0f);
     m_data.scroll_change = glm::vec2(0.0f);
@@ -55,13 +60,18 @@ Window::Window(std::string_view title, uint32_t width, uint32_t height, Graphics
     // Window events
     //
 
-    // Window resize event
-    glfwSetWindowSizeCallback(m_window, [](GLFWwindow* window, int32_t w, int32_t h) {
+    // Framebuffer resize event
+    glfwSetFramebufferSizeCallback(m_window, [](GLFWwindow* window, int32_t w, int32_t h) {
         auto* data = static_cast<WindowData*>(glfwGetWindowUserPointer(window));
-        data->width = static_cast<uint32_t>(w);
-        data->height = static_cast<uint32_t>(h);
+        data->framebuffer_width = static_cast<uint32_t>(w);
+        data->framebuffer_height = static_cast<uint32_t>(h);
 
-        WindowResizedEvent event(data->width, data->height);
+        int32_t window_width_local, window_height_local;
+        glfwGetWindowSize(window, &window_width_local, &window_height_local);
+        data->window_width = static_cast<uint32_t>(window_width_local);
+        data->window_height = static_cast<uint32_t>(window_height_local);
+
+        WindowResizedEvent event(data->framebuffer_width, data->framebuffer_height);
         data->event_callback(event);
     });
 

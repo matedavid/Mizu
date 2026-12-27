@@ -21,7 +21,6 @@ namespace Mizu
 
 // Forward declarations
 class AssetLoadScheduler;
-class CommandBuffer;
 class FrameLinearAllocator;
 class GpuPageAllocator;
 class MaterialSystem;
@@ -103,7 +102,9 @@ class MIZU_RENDER_API GameRenderer
     bool init(const GameRendererDescription& desc);
 
     bool acquire_swapchain_image();
-    void set_frame_timing(const RenderFrameTiming& frame_timing);
+
+    void prepare_frame(const RenderFrameTiming& frame_timing);
+    void end_frame();
     JobHandle create_update_jobs(const JobHandle& wait_job);
 
     template <typename T>
@@ -131,7 +132,7 @@ class MIZU_RENDER_API GameRenderer
     uint32_t m_frame_in_flight_idx = 0;
     uint64_t m_current_frame = 0;
 
-    std::unique_ptr<SwapchainManager> m_swapchain_manager{};
+    std::unique_ptr<SwapchainManager> m_swapchain_manager;
 
     // Rhi per frame-in-flight resources
     std::vector<meta::enum_array<CommandBufferType, SyncPoint>> m_frame_completion{};
@@ -141,34 +142,35 @@ class MIZU_RENDER_API GameRenderer
 
     // Rendering
     RenderGraphBuilder m_render_graph_builder{};
-    std::vector<RenderGraph> m_render_graphs{};
-    std::unique_ptr<RenderGraphTransientMemory> m_render_graph_transient_memory{};
-    std::unique_ptr<RenderGraphResourceRegistry> m_render_graph_resource_registry{};
-    std::unique_ptr<FrameLinearAllocator> m_frame_linear_allocator{};
+    RenderGraph m_render_graph{};
+    std::unique_ptr<RenderGraphTransientMemory> m_render_graph_transient_memory;
+    std::unique_ptr<RenderGraphResourceRegistry> m_render_graph_resource_registry;
+    std::unique_ptr<FrameLinearAllocator> m_frame_linear_allocator;
 
-    std::unique_ptr<RenderScene> m_render_scene{};
+    std::unique_ptr<RenderScene> m_render_scene;
 
     // Asset Systems
-    std::unique_ptr<GpuPageAllocator> m_gpu_page_allocator{};
-    std::unique_ptr<SparseBindScheduler> m_sparse_bind_scheduler{};
+    std::unique_ptr<GpuPageAllocator> m_gpu_page_allocator;
+    std::unique_ptr<SparseBindScheduler> m_sparse_bind_scheduler;
 
-    std::unique_ptr<StagingPool> m_staging_pool{};
+    std::unique_ptr<StagingPool> m_staging_pool;
 
-    std::unique_ptr<AssetLoadScheduler> m_asset_load_scheduler{};
+    std::unique_ptr<AssetLoadScheduler> m_asset_load_scheduler;
 
-    std::unique_ptr<StreamingPlanner> m_streaming_planner{};
-    std::unique_ptr<MaterialSystem> m_material_system{};
+    std::unique_ptr<StreamingPlanner> m_streaming_planner;
+    std::unique_ptr<MaterialSystem> m_material_system;
 
-    void prepare_frame_job();
     void update_systems_job();
-    void get_render_module_update_job_handles(
+    void create_render_module_update_jobs(
         const JobHandle& wait_job,
-        inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs);
+        inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs) const;
     void build_render_graph_job();
     void compile_render_graph_job();
-    void prepare_draw_lists_job();
+    void prepare_draw_lists_job() const;
     void execute_render_graph_job();
-    void present_job();
+    void present_job() const;
+
+    void set_frame_timing(const RenderFrameTiming& frame_timing);
 
     bool init_modules();
     void shutdown_modules();

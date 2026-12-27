@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <memory>
 #include <string_view>
 
@@ -37,14 +36,10 @@ class MainLoop
     std::shared_ptr<AssetRegistry> m_asset_registry;
     std::shared_ptr<IAssetLoader> m_asset_loader;
 
-    inline static std::atomic<uint32_t> m_shutdown_counter;
-
     bool init_renderer(const GameDescription& desc, std::string_view application_name);
     bool init_simulation();
 
     void run_multi_threaded(SimulationLoop& simulation_loop, RenderLoop& render_loop);
-
-    static void shutdown_job();
 };
 
 } // namespace Mizu

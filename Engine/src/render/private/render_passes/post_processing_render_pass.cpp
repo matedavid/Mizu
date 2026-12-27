@@ -65,7 +65,7 @@ void add_tonemapping_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& bl
                 WriteDescriptor::SamplerState(0, get_sampler_state({})),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 TonemappingLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
@@ -80,7 +80,7 @@ void add_tonemapping_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& bl
                     framebuffer_info);
                 command.bind_pipeline(pipeline);
 
-                command.bind_descriptor_set(*descriptor_set, 0);
+                command.bind_descriptor_set(descriptor_set, 0);
 
                 FullscreenHelpers::draw_fullscreen_triangle(command);
             }

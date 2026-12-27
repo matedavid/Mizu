@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <unordered_map>
 
 #include "render_core/rhi/sampler_state.h"
@@ -15,10 +14,13 @@ class MIZU_RENDER_API SamplerStateCache
   public:
     SamplerStateCache() = default;
 
+    SamplerStateCache(const SamplerStateCache&) = delete;
+    SamplerStateCache& operator=(const SamplerStateCache&) = delete;
+
     static SamplerStateCache& get();
     void reset();
 
-    std::shared_ptr<SamplerState> get_sampler_state(const SamplerStateDescription& options);
+    SamplerHandle get_sampler_state(const SamplerStateDescription& options);
 
   private:
     struct DescriptionHasher
@@ -26,9 +28,9 @@ class MIZU_RENDER_API SamplerStateCache
         size_t operator()(const SamplerStateDescription& desc) const { return desc.hash(); }
     };
 
-    std::unordered_map<SamplerStateDescription, std::shared_ptr<SamplerState>, DescriptionHasher> m_cache;
+    std::unordered_map<SamplerStateDescription, UniqueHandle<SamplerState>, DescriptionHasher> m_cache;
 };
 
-MIZU_RENDER_API std::shared_ptr<SamplerState> get_sampler_state(const SamplerStateDescription& desc);
+MIZU_RENDER_API SamplerHandle get_sampler_state(const SamplerStateDescription& desc);
 
 } // namespace Mizu

@@ -38,24 +38,15 @@ void BaseStateManager<StaticState, DynamicState, Handle, Config>::sim_begin_tick
     const uint64_t last_produced_tick = m_last_produced_tick.load(std::memory_order_relaxed);
     uint64_t last_consumed_tick = m_last_consumed_tick.load(std::memory_order_acquire);
 
-    const uint64_t tick_difference = last_produced_tick - last_consumed_tick;
-
-    if (tick_difference >= MaxTicksAhead)
+    // If render can't consume the ticks fast enough, wait until render thread finishes consuming one tick.
+    while (last_produced_tick - last_consumed_tick >= MaxTicksAhead)
     {
-        // If render can't consume the ticks fast enough, wait until render thread finishes consuming one tick.
-
-        std::unique_lock lock(m_tick_consumed_mutex);
-        m_tick_consumed_cv.wait(lock, [&]() {
-            const uint64_t last_consumed = m_last_consumed_tick.load(std::memory_order_acquire);
-            return (last_produced_tick - last_consumed) < MaxTicksAhead;
-        });
-
-        // Refresh after waiting as the render thread advanced last_consumed while we were blocked.
+        m_last_consumed_tick.wait(last_consumed_tick, std::memory_order_acquire);
         last_consumed_tick = m_last_consumed_tick.load(std::memory_order_acquire);
     }
 
     // Reclaim handles from destroy events in ticks that render has fully consumed.
-    // This must run after the `tick_difference >= MaxTicksAhead` wait.
+    // This must run after the wait.
     for (uint64_t tick_idx = m_last_reclaimed_tick + 1; tick_idx <= last_consumed_tick; ++tick_idx)
     {
         const Tick& tick = m_ticks[tick_idx % MaxTicksAhead];
@@ -316,7 +307,7 @@ void BaseStateManager<StaticState, DynamicState, Handle, Config>::rend_consume_t
         m_rend_last_consumed_sim_time_us = tick_to_consume.sim_time_us;
 
         m_last_consumed_tick.store(tick_to_consume_idx, std::memory_order_release);
-        m_tick_consumed_cv.notify_one();
+        m_last_consumed_tick.notify_one();
 
         last_consumed_tick_idx = tick_to_consume_idx;
     }

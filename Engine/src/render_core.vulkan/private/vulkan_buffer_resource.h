@@ -1,9 +1,9 @@
 #pragma once
 
+#include "render_core/allocators/gpu_allocator.h"
 #include "render_core/rhi/buffer_resource.h"
 
 #include "vulkan_core.h"
-#include "vulkan_gpu_heap.h"
 #include "vulkan_resource_view.h"
 #include "vulkan_types.h"
 
@@ -18,7 +18,7 @@ class VulkanBufferResource : public BufferResource
     };
     static constexpr SparseTag Sparse{};
 
-    VulkanBufferResource(const BufferDescription& desc, const MemoryPlacement& placement);
+    VulkanBufferResource(const BufferDescription& desc, ResourceMemory memory);
     VulkanBufferResource(const BufferDescription& desc, SparseTag);
     ~VulkanBufferResource() override;
 
@@ -44,6 +44,7 @@ class VulkanBufferResource : public BufferResource
     MemoryRequirements m_memory_requirements{};
 
     BufferDescription m_description{};
+    ResourceMemory m_memory{};
 
     VulkanBufferResourceView get_or_create_resource_view(
         ResourceViewType type,

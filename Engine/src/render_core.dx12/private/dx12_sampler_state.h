@@ -10,11 +10,10 @@ namespace Mizu::Dx12
 class Dx12SamplerState : public SamplerState
 {
   public:
-    Dx12SamplerState(SamplerStateDescription options);
+    Dx12SamplerState(const SamplerStateDescription& options);
     ~Dx12SamplerState() override;
 
-    static D3D12_FILTER get_dx12_filter(ImageFilter minification, ImageFilter magnification_filter);
-    static D3D12_TEXTURE_ADDRESS_MODE get_dx12_sampler_address_mode(ImageAddressMode mode);
+    const SamplerStateDescription& get_description() const override { return m_options; }
 
     D3D12_CPU_DESCRIPTOR_HANDLE handle() const { return m_handle; }
 

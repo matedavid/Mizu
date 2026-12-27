@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -85,13 +84,13 @@ class MIZU_RENDER_API PipelineCache
 
     void reset();
 
-    std::shared_ptr<Pipeline> insert(const GraphicsPipelineKey& key, std::shared_ptr<Pipeline> pipeline);
-    std::shared_ptr<Pipeline> insert(const ComputePipelineKey& key, std::shared_ptr<Pipeline> pipeline);
-    std::shared_ptr<Pipeline> insert(const RayTracingPipelineKey& key, std::shared_ptr<Pipeline> pipeline);
+    PipelineHandle insert(const GraphicsPipelineKey& key, PipelineHandle pipeline);
+    PipelineHandle insert(const ComputePipelineKey& key, PipelineHandle pipeline);
+    PipelineHandle insert(const RayTracingPipelineKey& key, PipelineHandle pipeline);
 
-    std::shared_ptr<Pipeline> find(const GraphicsPipelineKey& key) const;
-    std::shared_ptr<Pipeline> find(const ComputePipelineKey& key) const;
-    std::shared_ptr<Pipeline> find(const RayTracingPipelineKey& key) const;
+    PipelineHandle find(const GraphicsPipelineKey& key) const;
+    PipelineHandle find(const ComputePipelineKey& key) const;
+    PipelineHandle find(const RayTracingPipelineKey& key) const;
 
   private:
     struct KeyHasher
@@ -104,7 +103,7 @@ class MIZU_RENDER_API PipelineCache
     };
 
     template <typename KeyT>
-    using CacheMap = std::unordered_map<KeyT, std::shared_ptr<Pipeline>, KeyHasher>;
+    using CacheMap = std::unordered_map<KeyT, UniqueHandle<Pipeline>, KeyHasher>;
 
     mutable std::mutex m_mutex;
     CacheMap<GraphicsPipelineKey> m_graphics_cache;
@@ -112,21 +111,21 @@ class MIZU_RENDER_API PipelineCache
     CacheMap<RayTracingPipelineKey> m_ray_tracing_cache;
 };
 
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_graphics_pipeline(
+MIZU_RENDER_API PipelineHandle get_graphics_pipeline(
     const ShaderDeclaration& vertex,
     const ShaderDeclaration& fragment,
     const RasterizationState& raster,
     const DepthStencilState& depth_stencil,
     const ColorBlendState& color_blend,
     const FramebufferInfo& framebuffer_info);
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_graphics_pipeline(
+MIZU_RENDER_API PipelineHandle get_graphics_pipeline(
     const ShaderInstance& vertex,
     const ShaderInstance& fragment,
     const RasterizationState& raster,
     const DepthStencilState& depth_stencil,
     const ColorBlendState& color_blend,
     const FramebufferInfo& framebuffer_info);
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_graphics_pipeline(
+MIZU_RENDER_API PipelineHandle get_graphics_pipeline(
     ShaderAssetHandle vertex,
     ShaderAssetHandle fragment,
     const RasterizationState& raster,
@@ -134,8 +133,8 @@ MIZU_RENDER_API std::shared_ptr<Pipeline> get_graphics_pipeline(
     const ColorBlendState& color_blend,
     const FramebufferInfo& framebuffer_info);
 
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderDeclaration& compute);
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute);
+MIZU_RENDER_API PipelineHandle get_compute_pipeline(const ShaderDeclaration& compute);
+MIZU_RENDER_API PipelineHandle get_compute_pipeline(const ShaderInstance& compute);
 
 // using RtxShaderDeclarations =
 //     inplace_vector<ShaderDeclaration, RayTracingPipelineDescription::MAX_VARIABLE_NUM_SHADERS>;
@@ -151,12 +150,12 @@ using ShaderInstances = inplace_vector<ShaderInstance, RayTracingPipelineDescrip
 using ShaderHitGroupInstances =
     inplace_vector<ShaderHitGroupInstance, RayTracingPipelineDescription::MAX_VARIABLE_NUM_SHADERS>;
 
-// std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
+// PipelineHandle get_ray_tracing_pipeline(
 //     const ShaderDeclaration& raygen,
 //     const RtxShaderDeclarations& miss,
 //     const RtxShaderDeclarations& closest_hit,
 //     uint32_t max_ray_recursion_depth);
-MIZU_RENDER_API std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
+MIZU_RENDER_API PipelineHandle get_ray_tracing_pipeline(
     const ShaderInstance& raygen,
     const ShaderInstances& miss,
     const ShaderHitGroupInstances& hit_groups,

@@ -17,20 +17,16 @@ namespace Mizu
 namespace
 {
 
-TransformInfo build_transform_info(const TransformDynamicState& ds)
+glm::mat4 build_local_transform(const TransformDynamicState& ds)
 {
     glm::mat4 transform{1.0f};
     transform = glm::translate(transform, ds.translation);
-    transform = glm::rotate(transform, ds.rotation.x, glm::vec3(1.0f, 0.0f, 0.0f));
-    transform = glm::rotate(transform, ds.rotation.y, glm::vec3(0.0f, 1.0f, 0.0f));
-    transform = glm::rotate(transform, ds.rotation.z, glm::vec3(0.0f, 0.0f, 1.0f));
+    transform *= glm::mat4_cast(glm::normalize(ds.rotation));
     transform = glm::scale(transform, ds.scale);
 
-    return {
-        .transform = transform,
-        .normal_matrix = glm::transpose(glm::inverse(transform)),
-    };
+    return transform;
 }
+
 constexpr uint64_t NUM_TRANSFORMS = TransformConfig::MaxNumHandles;
 
 } // namespace
@@ -40,7 +36,7 @@ TransformRegistry::TransformRegistry()
     g_transform_state_manager->register_rend_consumer(this);
 
     m_transform_infos.resize(NUM_TRANSFORMS);
-    m_pending_transform_updates.reserve(NUM_TRANSFORMS);
+    m_dirty_slots.reserve(NUM_TRANSFORMS);
 
     BufferDescription transform_info_buffer_desc{};
     transform_info_buffer_desc.size = sizeof(TransformInfo) * NUM_TRANSFORMS;
@@ -57,14 +53,26 @@ TransformRegistry::~TransformRegistry()
 
 void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, FrameLinearAllocator& linear_allocator)
 {
-    if (m_pending_transform_updates.empty())
+    if (m_dirty_slots.empty())
         return;
 
-    const uint64_t pending_updates = m_pending_transform_updates.size();
+    const uint64_t pending_updates = m_dirty_slots.size();
 
     const FrameAllocation transform_info_buffer_allocation =
         linear_allocator.allocate_structured<PendingTransformUpdate>(pending_updates);
-    transform_info_buffer_allocation.upload(std::span(m_pending_transform_updates.data(), pending_updates));
+
+    auto* updates = reinterpret_cast<PendingTransformUpdate*>(transform_info_buffer_allocation.get_mapped_data());
+    for (uint64_t i = 0; i < pending_updates; ++i)
+    {
+        const uint32_t slot_index = m_dirty_slots[i];
+        TransformInfoSlot& slot = m_transform_infos[slot_index];
+
+        updates[i] = PendingTransformUpdate{
+            .new_transform = slot.transform_info,
+            .dst_slot = slot_index,
+        };
+        slot.dirty = false;
+    }
 
     struct PublishInfo
     {
@@ -94,21 +102,21 @@ void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, 
             MIZU_END_DESCRIPTOR_SET_LAYOUT()
             // clang-format on
 
-            const std::shared_ptr<BufferResource>& transform_buffer = resources.get_buffer(info.transform_buffer);
+            const BufferHandle transform_buffer = resources.get_buffer(info.transform_buffer);
 
             const std::array writes = {
                 WriteDescriptor::StructuredBufferSrv(0, transform_info_buffer_allocation.view),
                 WriteDescriptor::StructuredBufferUav(0, BufferResourceView::create(transform_buffer)),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 TransformPublishLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
             const auto pipeline = get_compute_pipeline(PublishTransformsShaderCS{});
             command.bind_pipeline(pipeline);
 
-            command.bind_descriptor_set(*descriptor_set, 0);
+            command.bind_descriptor_set(descriptor_set, 0);
             command.push_constant<PushConstant>({
                 .update_count = pending_updates,
             });
@@ -118,61 +126,71 @@ void TransformRegistry::add_transform_publish_pass(RenderGraphBuilder& builder, 
             command.dispatch(group_count);
         });
 
-    m_pending_transform_updates.clear();
+    m_dirty_slots.clear();
 }
 
 void TransformRegistry::rend_on_create(
     TransformHandle handle,
-    const TransformStaticState&,
+    const TransformStaticState& ss,
     const TransformDynamicState& ds)
 {
-    const uint64_t id = handle.get_internal_id();
-
-    const TransformInfo transform_info = build_transform_info(ds);
+    const uint32_t id = static_cast<uint32_t>(handle.get_internal_id());
 
     TransformInfoSlot& slot = m_transform_infos[id];
     MIZU_ASSERT(!slot.occupied, "Trying to create transform info for an already occupied slot");
 
     slot.occupied = true;
-    slot.transform_info = transform_info;
+    slot.local_transform = build_local_transform(ds);
 
-    m_pending_transform_updates.push_back({
-        .new_transform = transform_info,
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    if (ss.parent.is_valid())
+    {
+        const uint32_t parent_id = static_cast<uint32_t>(ss.parent.get_internal_id());
+
+        TransformInfoSlot& parent_slot = m_transform_infos[parent_id];
+        MIZU_ASSERT(parent_slot.occupied, "Trying to create a transform with an unoccupied parent slot");
+
+        slot.parent = parent_id;
+        parent_slot.children.push_back(id);
+    }
+
+    update_world_transform(id);
 }
 
 void TransformRegistry::rend_on_update(TransformHandle handle, const TransformDynamicState& ds)
 {
-    const uint64_t id = handle.get_internal_id();
-
-    const TransformInfo transform_info = build_transform_info(ds);
+    const uint32_t id = static_cast<uint32_t>(handle.get_internal_id());
 
     TransformInfoSlot& slot = m_transform_infos[id];
-    MIZU_ASSERT(slot.occupied, "Trying to create transform info for an already occupied slot");
+    MIZU_ASSERT(slot.occupied, "Trying to update transform info for an unoccupied slot");
 
-    slot.transform_info = transform_info;
+    slot.local_transform = build_local_transform(ds);
 
-    m_pending_transform_updates.push_back({
-        .new_transform = transform_info,
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    update_world_transform(id);
 }
 
 void TransformRegistry::rend_on_destroy(TransformHandle handle)
 {
-    const uint64_t id = handle.get_internal_id();
+    const uint32_t id = static_cast<uint32_t>(handle.get_internal_id());
 
     TransformInfoSlot& slot = m_transform_infos[id];
     MIZU_ASSERT(slot.occupied, "Trying to destroy transform info for an unoccupied slot");
 
+    if (slot.parent != INVALID_SLOT_U32)
+    {
+        std::erase(m_transform_infos[slot.parent].children, id);
+    }
+
+    for (const uint32_t child : slot.children)
+    {
+        m_transform_infos[child].parent = INVALID_SLOT_U32;
+    }
+
     slot.occupied = false;
     slot.transform_info = {};
+    slot.parent = INVALID_SLOT_U32;
+    slot.children.clear();
 
-    m_pending_transform_updates.push_back({
-        .new_transform = {},
-        .dst_slot = static_cast<uint32_t>(id),
-    });
+    mark_dirty(id);
 }
 
 const TransformInfo& TransformRegistry::get_transform_info(TransformHandle handle) const
@@ -208,6 +226,38 @@ uint32_t TransformRegistry::get_transform_slot_index(TransformHandle handle) con
     return static_cast<uint32_t>(id);
 }
 
+void TransformRegistry::update_world_transform(uint32_t slot_index)
+{
+    TransformInfoSlot& slot = m_transform_infos[slot_index];
+
+    glm::mat4 transform = slot.local_transform;
+    if (slot.parent != INVALID_SLOT_U32)
+    {
+        transform = m_transform_infos[slot.parent].transform_info.transform * transform;
+    }
+
+    slot.transform_info = {
+        .transform = transform,
+        .normal_matrix = glm::transpose(glm::inverse(transform)),
+    };
+    mark_dirty(slot_index);
+
+    for (const uint32_t child : slot.children)
+    {
+        update_world_transform(child);
+    }
+}
+
+void TransformRegistry::mark_dirty(uint32_t slot_index)
+{
+    TransformInfoSlot& slot = m_transform_infos[slot_index];
+    if (slot.dirty)
+        return;
+
+    slot.dirty = true;
+    m_dirty_slots.push_back(slot_index);
+}
+
 static TransformRegistry* s_transform_registry = nullptr;
 
 void transform_registry_init()
@@ -234,7 +284,7 @@ void transform_registry_add_transform_publish_pass(RenderGraphBuilder& builder, 
     s_transform_registry->add_transform_publish_pass(builder, linear_allocator);
 }
 
-std::shared_ptr<BufferResource> transform_registry_get_transform_info_buffer()
+BufferHandle transform_registry_get_transform_info_buffer()
 {
     MIZU_ASSERT(s_transform_registry != nullptr, "TransformRegistry is not initialized");
     return s_transform_registry->get_transform_info_buffer();

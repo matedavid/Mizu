@@ -293,10 +293,10 @@ void DrawListSystem::dispatch_draw_list(
     if (!gpu_driven && list.elements.empty())
         return;
 
-    command.bind_vertex_buffer(*m_mesh_streaming_pool.get_vertex_buffer());
-    command.bind_index_buffer(*m_mesh_streaming_pool.get_index_buffer());
+    command.bind_vertex_buffer(m_mesh_streaming_pool.get_vertex_buffer());
+    command.bind_index_buffer(m_mesh_streaming_pool.get_index_buffer());
 
-    const std::shared_ptr<DescriptorSet> draw_list_descriptor_set = create_draw_list_descriptor_set(list);
+    const DescriptorSetHandle draw_list_descriptor_set = create_draw_list_descriptor_set(list);
 
     // TODO: By default setting the DrawListSystem resources at set 0, this could be problematic as it's not
     // clear to the user that we're doing this.
@@ -304,7 +304,7 @@ void DrawListSystem::dispatch_draw_list(
 
     for (const DrawBucket& bucket : list.buckets)
     {
-        if (bucket.pipeline == nullptr)
+        if (!bucket.pipeline.is_valid())
             continue;
 
         if (gpu_driven && bucket.capacity == 0)
@@ -314,15 +314,15 @@ void DrawListSystem::dispatch_draw_list(
             continue;
 
         command.bind_pipeline(bucket.pipeline);
-        command.bind_descriptor_set(*draw_list_descriptor_set, system_set);
+        command.bind_descriptor_set(draw_list_descriptor_set, system_set);
 
         for (uint32_t set = 0; set < MAX_DESCRIPTOR_SET_COUNT; ++set)
         {
-            const std::shared_ptr<DescriptorSet>& descriptor_set = info.bindings.descriptor_sets[set];
-            if (descriptor_set != nullptr)
+            const DescriptorSetHandle descriptor_set = info.bindings.descriptor_sets[set];
+            if (descriptor_set.is_valid())
             {
                 MIZU_ASSERT(set != system_set, "Descriptor set {} is reserved by the draw list system", set);
-                command.bind_descriptor_set(*descriptor_set, set);
+                command.bind_descriptor_set(descriptor_set, set);
             }
         }
 
@@ -635,7 +635,7 @@ void DrawListSystem::cpu_dispatch_bucket(CommandBuffer& command, const DrawListE
 {
 #if MIZU_DEBUG
     // TODO: Should probably pass the actual pipeline hash
-    const std::string pipeline_debug = "Pipeline: " + std::to_string((uint64_t)bucket.pipeline.get());
+    const std::string pipeline_debug = "Pipeline: " + std::to_string(bucket.pipeline.get_index());
     MIZU_SCOPED_GPU_MARKER(command, pipeline_debug.c_str());
 #endif
 
@@ -748,7 +748,7 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
             data.count_buffer = pass.write(count_buffer);
         },
         [](CommandBuffer& command, const ClearPassData& data, const RenderGraphPassResources& resources) {
-            command.fill_buffer(*resources.get_buffer(data.count_buffer), 0);
+            command.fill_buffer(resources.get_buffer(data.count_buffer), 0);
         });
 
     struct CullPassData
@@ -775,9 +775,9 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
             const auto indirect_commands_buffer_res = resources.get_buffer(data.command_buffer);
             const auto draw_data_buffer_res = resources.get_buffer(data.draw_data_buffer);
 
-            m_gpu_resources.resolved_count_buffer = count_buffer_res.get();
-            m_gpu_resources.resolved_indirect_commands_buffer = indirect_commands_buffer_res.get();
-            m_gpu_resources.resolved_draw_data_buffer = draw_data_buffer_res.get();
+            m_gpu_resources.resolved_count_buffer = count_buffer_res;
+            m_gpu_resources.resolved_indirect_commands_buffer = indirect_commands_buffer_res;
+            m_gpu_resources.resolved_draw_data_buffer = draw_data_buffer_res;
 
             // clang-format off
             MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(Layout)
@@ -811,12 +811,12 @@ void DrawListSystem::gpu_add_culling_and_generate_pass(RenderGraphBuilder& build
                 WriteDescriptor::StructuredBufferUav(2, BufferResourceView::create(draw_data_buffer_res)),
             };
 
-            const auto descriptor_set =
+            const DescriptorSetHandle descriptor_set =
                 g_render_device->allocate_descriptor_set(Layout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
             command.bind_pipeline(get_compute_pipeline(DrawListCullAndGenerateCS{}));
-            command.bind_descriptor_set(*descriptor_set, 0);
+            command.bind_descriptor_set(descriptor_set, 0);
 
             const glm::uvec3 group_count = compute_group_count(
                 glm::uvec3{m_gpu_resources.num_drawables, 1, 1},
@@ -946,9 +946,9 @@ void DrawListSystem::gpu_dispatch_bucket(CommandBuffer& command, const DrawBucke
     });
 
     command.draw_indexed_indirect_count(
-        *m_gpu_resources.resolved_indirect_commands_buffer,
+        m_gpu_resources.resolved_indirect_commands_buffer,
         bucket.region_base * sizeof(DrawIndexedIndirectCommand),
-        *m_gpu_resources.resolved_count_buffer,
+        m_gpu_resources.resolved_count_buffer,
         bucket.slot * sizeof(uint32_t),
         bucket.capacity,
         sizeof(DrawIndexedIndirectCommand));
@@ -958,13 +958,13 @@ void DrawListSystem::gpu_dispatch_bucket(CommandBuffer& command, const DrawBucke
 // Execution
 //
 
-std::shared_ptr<DescriptorSet> DrawListSystem::create_draw_list_descriptor_set(const DrawListEntry& list) const
+DescriptorSetHandle DrawListSystem::create_draw_list_descriptor_set(const DrawListEntry& list) const
 {
     BufferResourceView draw_data_view{};
 
     if (m_gpu_driven_rendering_enabled)
     {
-        MIZU_ASSERT(m_gpu_resources.resolved_draw_data_buffer != nullptr, "Gpu draw data buffer has not been resolved");
+        MIZU_ASSERT(m_gpu_resources.resolved_draw_data_buffer.is_valid(), "Gpu draw data buffer has not been resolved");
         draw_data_view = BufferResourceView::create(m_gpu_resources.resolved_draw_data_buffer);
     }
     else
@@ -986,7 +986,7 @@ std::shared_ptr<DescriptorSet> DrawListSystem::create_draw_list_descriptor_set(c
         WriteDescriptor::StructuredBufferSrv(1, draw_data_view),
     };
 
-    const auto descriptor_set = g_render_device->allocate_descriptor_set(
+    const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
         DrawListsSystemLayout::get_layout(), DescriptorSetAllocationType::Transient);
     descriptor_set->update(writes);
 

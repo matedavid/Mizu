@@ -23,7 +23,7 @@ namespace Mizu::Dx12
 
 static ID3D12Fence* get_native_fence(const SyncPoint& point)
 {
-    return static_cast<const Dx12Fence*>(point.fence)->handle();
+    return Dx12Context.device->get_resources().get(point.fence).handle();
 }
 
 #if MIZU_PROFILING_ENABLED
@@ -72,7 +72,7 @@ static TracyD3D12Ctx create_tracy_context(ID3D12CommandQueue* queue, CommandBuff
 
 Dx12Queue::Dx12Queue(ID3D12CommandQueue* queue, CommandBufferType type) : m_queue(queue), m_type(type)
 {
-    m_fence = std::make_unique<Dx12Fence>(0);
+    m_fence = Dx12Context.device->create_fence();
 
 #if MIZU_PROFILING_ENABLED
     m_tracy_ctx = create_tracy_context(m_queue, m_type);
@@ -101,7 +101,7 @@ void Dx12Queue::collect_profiling_data()
 #endif
 }
 
-SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info)
+SyncPoint Dx12Queue::submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -113,13 +113,14 @@ SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const Sub
         MAX_COMMAND_LISTS);
 
     inplace_vector<ID3D12CommandList*, MAX_COMMAND_LISTS> command_lists;
-    for (const CommandBuffer* command_buffer : command_buffers)
+    for (const CommandBufferHandle command_buffer : command_buffers)
     {
+        const Dx12CommandBuffer& native_command_buffer = Dx12Context.device->get_resources().get(command_buffer);
         MIZU_ASSERT(
-            &Dx12Context.device->get_native_queue(command_buffer->get_type()) == this,
+            &Dx12Context.device->get_native_queue(native_command_buffer.get_type()) == this,
             "Command buffer can't be submitted to this queue");
 
-        command_lists.push_back(static_cast<const Dx12CommandBuffer*>(command_buffer)->handle());
+        command_lists.push_back(native_command_buffer.handle());
     }
 
     const std::lock_guard lock(m_mutex);
@@ -134,12 +135,12 @@ SyncPoint Dx12Queue::submit(std::span<CommandBuffer*> command_buffers, const Sub
         m_queue->ExecuteCommandLists(static_cast<UINT>(command_lists.size()), command_lists.data());
 
     m_last_value += 1;
-    DX12_CHECK(m_queue->Signal(m_fence->handle(), m_last_value));
+    DX12_CHECK(m_queue->Signal(Dx12Context.device->get_resources().get(m_fence).handle(), m_last_value));
 
     for (const SyncPoint& signal : info.signals)
         DX12_CHECK(m_queue->Signal(get_native_fence(signal), signal.value));
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 namespace
@@ -287,7 +288,7 @@ Dx12TileRegion to_dx12_tile_region(const SparseBufferUnbind& unbind)
 Dx12TileRegion to_dx12_tile_region(const SparseImageBind& bind)
 {
     return get_dx12_image_tile_region(
-        static_cast<const Dx12ImageResource&>(*bind.image),
+        Dx12Context.device->get_resources().get(bind.image),
         Dx12SparseImageBox{
             .mip_level = bind.mip_level,
             .array_layer = bind.array_layer,
@@ -299,7 +300,7 @@ Dx12TileRegion to_dx12_tile_region(const SparseImageBind& bind)
 Dx12TileRegion to_dx12_tile_region(const SparseImageUnbind& unbind)
 {
     return get_dx12_image_tile_region(
-        static_cast<const Dx12ImageResource&>(*unbind.image),
+        Dx12Context.device->get_resources().get(unbind.image),
         Dx12SparseImageBox{
             .mip_level = unbind.mip_level,
             .array_layer = unbind.array_layer,
@@ -310,44 +311,44 @@ Dx12TileRegion to_dx12_tile_region(const SparseImageUnbind& unbind)
 
 Dx12TileRegion to_dx12_tile_region(const SparseMipTailBind& bind)
 {
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(*bind.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(bind.image);
     return get_dx12_mip_tail_tile_region(native_image, bind.array_layer, bind.tail_offset, bind.size);
 }
 
 Dx12TileRegion to_dx12_tile_region(const SparseMipTailUnbind& unbind)
 {
-    const Dx12ImageResource& native_image = static_cast<const Dx12ImageResource&>(*unbind.image);
+    const Dx12ImageResource& native_image = Dx12Context.device->get_resources().get(unbind.image);
     return get_dx12_mip_tail_tile_region(
         native_image, unbind.array_layer, 0, native_image.get_sparse_memory_requirements().mip_tail_size);
 }
 
 ID3D12Resource* get_dx12_sparse_resource(const SparseBufferBind& op)
 {
-    return static_cast<const Dx12BufferResource&>(*op.buffer).handle();
+    return Dx12Context.device->get_resources().get(op.buffer).handle();
 }
 
 static ID3D12Resource* get_dx12_sparse_resource(const SparseBufferUnbind& op)
 {
-    return static_cast<const Dx12BufferResource&>(*op.buffer).handle();
+    return Dx12Context.device->get_resources().get(op.buffer).handle();
 }
 
 template <typename ImageOp>
 ID3D12Resource* get_dx12_sparse_resource(const ImageOp& op)
 {
-    return static_cast<const Dx12ImageResource&>(*op.image).handle();
+    return Dx12Context.device->get_resources().get(op.image).handle();
 }
 
 void dx12_update_tile_mapping(
     ID3D12CommandQueue* queue,
     ID3D12Resource* resource,
     const Dx12TileRegion& region,
-    const GpuHeap* heap,
+    GpuHeapHandle heap,
     uint64_t heap_offset)
 {
-    const D3D12_TILE_RANGE_FLAGS range_flag = heap == nullptr ? D3D12_TILE_RANGE_FLAG_NULL : D3D12_TILE_RANGE_FLAG_NONE;
-    ID3D12Heap* native_heap = heap == nullptr ? nullptr : static_cast<const Dx12GpuHeap*>(heap)->handle();
+    const D3D12_TILE_RANGE_FLAGS range_flag = heap.is_valid() ? D3D12_TILE_RANGE_FLAG_NONE : D3D12_TILE_RANGE_FLAG_NULL;
+    ID3D12Heap* native_heap = heap.is_valid() ? Dx12Context.device->get_resources().get(heap).handle() : nullptr;
 
-    const UINT heap_offset_in_tiles = heap == nullptr ? 0 : to_dx12_tile_index(heap_offset);
+    const UINT heap_offset_in_tiles = heap.is_valid() ? to_dx12_tile_index(heap_offset) : 0;
     const UINT range_tile_count = region.size.NumTiles;
 
     queue->UpdateTileMappings(
@@ -358,7 +359,7 @@ void dx12_update_tile_mapping(
         native_heap,
         1,
         &range_flag,
-        heap == nullptr ? nullptr : &heap_offset_in_tiles,
+        heap.is_valid() ? &heap_offset_in_tiles : nullptr,
         &range_tile_count,
         D3D12_TILE_MAPPING_FLAG_NONE);
 }
@@ -378,7 +379,8 @@ void dx12_apply_unbinds(ID3D12CommandQueue* queue, std::span<const UnbindOp> unb
 {
     for (const UnbindOp& unbind : unbinds)
     {
-        dx12_update_tile_mapping(queue, get_dx12_sparse_resource(unbind), to_dx12_tile_region(unbind), nullptr, 0);
+        dx12_update_tile_mapping(
+            queue, get_dx12_sparse_resource(unbind), to_dx12_tile_region(unbind), GpuHeapHandle{}, 0);
     }
 }
 
@@ -409,14 +411,14 @@ SyncPoint Dx12Queue::bind_sparse(const SparseBindBatch& batch, const SubmitInfo&
     dx12_apply_binds(m_queue, batch.get_mip_tail_binds());
 
     m_last_value += 1;
-    DX12_CHECK(m_queue->Signal(m_fence->handle(), m_last_value));
+    DX12_CHECK(m_queue->Signal(Dx12Context.device->get_resources().get(m_fence).handle(), m_last_value));
 
     for (const SyncPoint& signal : info.signals)
     {
         DX12_CHECK(m_queue->Signal(get_native_fence(signal), signal.value));
     }
 
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void Dx12Queue::wait(const SyncPoint& point)
@@ -431,7 +433,7 @@ void Dx12Queue::wait(const SyncPoint& point)
 SyncPoint Dx12Queue::get_last_submitted() const
 {
     const std::lock_guard lock(m_mutex);
-    return SyncPoint{m_fence.get(), m_last_value};
+    return SyncPoint{.fence = m_fence, .value = m_last_value};
 }
 
 void Dx12Queue::wait_idle()
@@ -443,7 +445,7 @@ void Dx12Queue::wait_idle()
         const std::lock_guard lock(m_mutex);
 
         value = ++m_last_value;
-        DX12_CHECK(m_queue->Signal(m_fence->handle(), value));
+        DX12_CHECK(m_queue->Signal(Dx12Context.device->get_resources().get(m_fence).handle(), value));
     }
 
     m_fence->wait(value);

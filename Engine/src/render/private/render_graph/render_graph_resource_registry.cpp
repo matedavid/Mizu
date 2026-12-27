@@ -2,7 +2,6 @@
 
 #include "base/debug/profiling.h"
 #include "base/utils/hash.h"
-#include "core/runtime.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/device.h"
 #include "render_core/rhi/image_resource.h"
@@ -37,17 +36,12 @@ size_t RenderGraphResourceRegistry::ImageCacheKey::hash() const
         offset);
 }
 
-RenderGraphResourceRegistry::RenderGraphResourceRegistry(bool deferred_deletion)
-    : m_deferred_deletion(deferred_deletion)
-{
-}
-
-std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
+BufferHandle RenderGraphResourceRegistry::create_buffer(
     const BufferDescription& desc,
-    const std::shared_ptr<GpuHeap>& heap,
+    GpuHeapHandle heap,
     uint64_t offset)
 {
-    const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
+    const MemoryPlacement placement{.heap = heap, .offset = offset};
     const BufferCacheKey key{
         .size = desc.size,
         .stride = desc.stride,
@@ -62,11 +56,10 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
     if (it == m_buffer_cache.end())
     {
         BufferResourceInfo resource_info{};
-        resource_info.heap = heap;
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_buffer(desc, placement);
 
-        it = m_buffer_cache.insert({key, resource_info}).first;
+        it = m_buffer_cache.emplace(key, std::move(resource_info)).first;
     }
 
     it->second.frames_non_used = 0;
@@ -74,12 +67,9 @@ std::shared_ptr<BufferResource> RenderGraphResourceRegistry::create_buffer(
     return it->second.resource;
 }
 
-std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
-    const ImageDescription& desc,
-    const std::shared_ptr<GpuHeap>& heap,
-    uint64_t offset)
+ImageHandle RenderGraphResourceRegistry::create_image(const ImageDescription& desc, GpuHeapHandle heap, uint64_t offset)
 {
-    const MemoryPlacement placement{.heap = heap.get(), .offset = offset};
+    const MemoryPlacement placement{.heap = heap, .offset = offset};
     const ImageCacheKey key{
         .width = desc.width,
         .height = desc.height,
@@ -100,11 +90,10 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     if (it == m_image_cache.end())
     {
         ImageResourceInfo resource_info{};
-        resource_info.heap = heap;
         resource_info.frames_non_used = 0;
         resource_info.resource = g_render_device->create_image(desc, placement);
 
-        it = m_image_cache.insert({key, resource_info}).first;
+        it = m_image_cache.emplace(key, std::move(resource_info)).first;
     }
 
     it->second.frames_non_used = 0;
@@ -112,49 +101,20 @@ std::shared_ptr<ImageResource> RenderGraphResourceRegistry::create_image(
     return it->second.resource;
 }
 
-template <typename CacheT>
-static void purge_resources(CacheT& cache, bool force, bool deferred_deletion)
+template <typename CacheT, typename PredicateT>
+static void purge_resources(CacheT& cache, const PredicateT& should_purge)
 {
     for (auto it = cache.begin(); it != cache.end();)
     {
-        auto& info = it->second;
+        const auto& [key, info] = *it;
 
-        if (info.frames_non_used > MAX_FRAMES_NON_USED_BEFORE_PURGE || force)
+        if (should_purge(key, info))
         {
-            MIZU_ASSERT(
-                info.resource.use_count() == 1,
-                "Resource should be owned by the registry and the job when deferred deletion job is created, but it "
-                "has {} references",
-                info.resource.use_count());
-
-            if (deferred_deletion)
-            {
-                PendingJob deletion_job =
-                    g_job_system->schedule([resource = info.resource, heap = info.heap]() mutable {
-                        MIZU_PROFILE_SCOPED_NAME("RenderGraphResourceRegistry::deferred_deletion_job");
-
-                        MIZU_ASSERT(
-                            resource.use_count() == 1,
-                            "Resource should only have one use count but it has {}",
-                            resource.use_count());
-                        resource.reset();
-                        heap.reset();
-                    });
-
-                it = cache.erase(it);
-
-                deletion_job.submit();
-            }
-            else
-            {
-                // The cache entry is the last owner of the resource, so erasing decreases the last reference count
-                it = cache.erase(it);
-            }
-
+            // The cache entry is the owner, erasing it destroys the resource
+            it = cache.erase(it);
             continue;
         }
 
-        info.frames_non_used += 1;
         ++it;
     }
 }
@@ -163,16 +123,29 @@ void RenderGraphResourceRegistry::purge()
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, false, m_deferred_deletion);
-    purge_resources(m_image_cache, false, m_deferred_deletion);
+    const auto is_unused = [](const auto& /*key*/, const ResourceInfo& info) {
+        return info.frames_non_used > MAX_FRAMES_NON_USED_BEFORE_PURGE;
+    };
+
+    purge_resources(m_buffer_cache, is_unused);
+    purge_resources(m_image_cache, is_unused);
+
+    for (auto& [key, info] : m_buffer_cache)
+        info.frames_non_used += 1;
+    for (auto& [key, info] : m_image_cache)
+        info.frames_non_used += 1;
 }
 
-void RenderGraphResourceRegistry::reset()
+void RenderGraphResourceRegistry::purge_heap(GpuHeapHandle heap)
 {
     MIZU_PROFILE_SCOPED;
 
-    purge_resources(m_buffer_cache, true, m_deferred_deletion);
-    purge_resources(m_image_cache, true, m_deferred_deletion);
+    const auto is_in_heap = [heap](const auto& key, const ResourceInfo& /*info*/) {
+        return key.heap == heap;
+    };
+
+    purge_resources(m_buffer_cache, is_in_heap);
+    purge_resources(m_image_cache, is_in_heap);
 }
 
 } // namespace Mizu

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <string>
 #include <string_view>
 
@@ -9,9 +8,8 @@
 
 #include "mizu_render_core_module.h"
 #include "render_core/definitions/resource.h"
-#include "render_core/rhi/command_buffer.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/memory.h"
-#include "render_core/rhi/resource_view.h"
 
 namespace Mizu
 {
@@ -85,6 +83,8 @@ class BufferResource
     ResourceSharingMode get_sharing_mode() const { return get_description().sharing_mode; }
     std::string_view get_name() const { return get_description().name; }
 };
+
+using BufferHandle = Handle<BufferResource>;
 
 // clang-format off
 MIZU_RENDER_CORE_API BufferDescription create_constant_buffer_desc(uint64_t size, std::string name = "");

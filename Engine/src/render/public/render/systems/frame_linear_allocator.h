@@ -1,13 +1,13 @@
 #pragma once
 
 #include <algorithm>
-#include <memory>
 #include <numeric>
 #include <ranges>
 #include <span>
 #include <string_view>
 #include <type_traits>
 
+#include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/resource_view.h"
 
 #include "mizu_render_module.h"
@@ -15,8 +15,6 @@
 
 namespace Mizu
 {
-
-class BufferResource;
 
 struct FrameAllocation
 {
@@ -82,10 +80,10 @@ class MIZU_RENDER_API FrameLinearAllocator
 
     FrameAllocation allocate(uint64_t size, uint64_t alignment, uint32_t stride);
 
-    std::shared_ptr<BufferResource> get_buffer() const { return m_buffer; }
+    BufferHandle get_buffer() const { return m_buffer; }
 
   private:
-    std::shared_ptr<BufferResource> m_buffer;
+    UniqueHandle<BufferResource> m_buffer;
 
     uint32_t m_num_frames;
     uint64_t m_size_per_frame;

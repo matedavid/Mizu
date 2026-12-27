@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <string>
 
 #include "render_core/rhi/gpu_heap.h"
@@ -21,13 +20,13 @@ class MIZU_RENDER_API RenderGraphTransientMemory
     RenderGraphTransientMemory& operator=(const RenderGraphTransientMemory&) = delete;
 
     bool needs_recreate(MemoryTypeId memory_type, uint64_t size) const;
-    GpuHeap& recreate(MemoryTypeId memory_type, uint64_t size);
+    void recreate(MemoryTypeId memory_type, uint64_t size);
 
-    const std::shared_ptr<GpuHeap>& get_heap() const { return m_heap; }
+    GpuHeapHandle get_heap() const { return m_heap; }
 
   private:
     std::string m_name;
-    std::shared_ptr<GpuHeap> m_heap;
+    UniqueHandle<GpuHeap> m_heap;
 };
 
 } // namespace Mizu

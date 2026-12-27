@@ -17,6 +17,7 @@ struct PrefabEntry
     size_t id;
     PrefabAssetHandle prefab_handle{};
     TransformHandle transform_handle{};
+    std::vector<TransformHandle> node_transforms{};
     std::vector<StaticMeshHandle> static_meshes{};
 
     bool owns_transform_handle = false;

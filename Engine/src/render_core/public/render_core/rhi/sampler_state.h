@@ -1,10 +1,8 @@
 #pragma once
 
-#include <memory>
-
 #include "base/utils/hash.h"
 
-#include "mizu_render_core_module.h"
+#include "render_core/rhi/handle.h"
 
 namespace Mizu
 {
@@ -68,6 +66,10 @@ class SamplerState
 {
   public:
     virtual ~SamplerState() = default;
+
+    virtual const SamplerStateDescription& get_description() const = 0;
 };
+
+using SamplerHandle = Handle<SamplerState>;
 
 } // namespace Mizu

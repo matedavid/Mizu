@@ -1,24 +1,19 @@
 #pragma once
 
-#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <vector>
 
 #include "asset/asset_handle.h"
+#include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/resource_view.h"
 
 #include "streaming/texture_streaming_manager.h"
 
-#include <vulkan/vulkan_core.h>
-
 namespace Mizu
 {
 
-class BufferResource;
-class DescriptorSet;
 class IAssetLoader;
-class ImageResource;
 
 struct TextureBinding
 {
@@ -61,11 +56,11 @@ class MaterialSystem
     bool is_drawable(MaterialAssetHandle handle) const;
     std::span<const MaterialUpdate> get_updates() const { return m_pending_updates; }
 
-    std::shared_ptr<DescriptorSet> get_bindless_descriptor_set(uint32_t frame_in_flight_idx) const
+    DescriptorSetHandle get_bindless_descriptor_set(uint32_t frame_in_flight_idx) const
     {
         return m_bindless_texture_descriptor_sets[frame_in_flight_idx];
     }
-    std::shared_ptr<BufferResource> get_material_buffer() const { return m_material_buffer; }
+    BufferHandle get_material_buffer() const { return m_material_buffer; }
 
   private:
     TextureStreamingManager& m_texture_streaming_manager;
@@ -97,7 +92,7 @@ class MaterialSystem
     };
 
     // One bindless descriptor set per frame in flight
-    std::vector<std::shared_ptr<DescriptorSet>> m_bindless_texture_descriptor_sets{};
+    std::vector<UniqueHandle<DescriptorSet>> m_bindless_texture_descriptor_sets{};
     // Pending writes per frame in flight, from bindless slot to view. Only the latest view of each slot is kept,
     // because the image of an older one could have been destroyed before its write is applied.
     std::vector<std::unordered_map<uint32_t, ImageResourceView>> m_pending_bindless_writes{};
@@ -106,13 +101,13 @@ class MaterialSystem
     std::vector<RetiredBindlessSlot> m_retired_bindless_slots{};
     std::unordered_map<TextureAssetHandle, TextureBindingInternal> m_texture_to_binding_map{};
 
-    std::shared_ptr<BufferResource> m_material_buffer{};
+    UniqueHandle<BufferResource> m_material_buffer{};
     std::vector<uint32_t> m_free_material_buffer_slots{};
     std::unordered_map<MaterialAssetHandle, MaterialBindingInternal> m_material_to_binding_map{};
 
     std::vector<MaterialUpdate> m_pending_updates{};
 
-    std::shared_ptr<ImageResource> m_default_texture{};
+    UniqueHandle<ImageResource> m_default_texture{};
     ImageResourceView m_default_texture_view{};
 
     void handle_texture_streaming_update(const TextureStreamingUpdate& update);

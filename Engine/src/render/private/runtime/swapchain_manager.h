@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <vector>
 
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/swapchain.h"
@@ -26,17 +25,21 @@ class SwapchainManager
 {
   public:
     SwapchainManager() = default;
+    ~SwapchainManager();
+
+    SwapchainManager(const SwapchainManager&) = delete;
+    SwapchainManager& operator=(const SwapchainManager&) = delete;
 
     bool init(const SwapchainManagerDescription& desc);
 
     bool acquire_next_image();
     void present(const SyncPoint& rendering_done);
 
-    std::shared_ptr<ImageResource> get_current_image() const;
+    ImageHandle get_current_image() const;
     const SyncPoint& get_image_ready() const { return m_image_ready; }
 
   private:
-    std::shared_ptr<Swapchain> m_swapchain{};
+    UniqueHandle<Swapchain> m_swapchain{};
 
     SyncPoint m_image_ready{};
     uint32_t m_image_idx = 0;

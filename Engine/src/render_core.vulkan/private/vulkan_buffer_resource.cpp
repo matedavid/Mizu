@@ -9,9 +9,10 @@
 namespace Mizu::Vulkan
 {
 
-VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, const MemoryPlacement& placement)
+VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
 {
     QueueFamiliesArray queue_families;
     const VkBufferCreateInfo buffer_create_info = get_vulkan_buffer_create_info(m_description, queue_families);
@@ -22,9 +23,11 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, const 
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_BUFFER, m_description.name);
 
     init_memory_requirements();
+
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
-    const VulkanGpuHeap& native_heap = static_cast<const VulkanGpuHeap&>(*placement.heap);
+    const VulkanGpuHeap& native_heap = VulkanContext.device->get_resources().get(placement.heap);
     VK_CHECK(vkBindBufferMemory(VulkanContext.device->handle(), m_handle, native_heap.handle(), placement.offset));
 
     if (native_heap.is_host_visible())
@@ -46,8 +49,6 @@ VulkanBufferResource::VulkanBufferResource(const BufferDescription& desc, Sparse
         buffer_create_info.usage != 0, "Failed to create buffer '{}', no usage was specified", m_description.name);
 
     buffer_create_info.flags |= VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
-
-    m_sparse = true;
 
     VK_CHECK(vkCreateBuffer(VulkanContext.device->handle(), &buffer_create_info, nullptr, &m_handle));
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_BUFFER, m_description.name);

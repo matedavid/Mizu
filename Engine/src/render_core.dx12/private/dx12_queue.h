@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <mutex>
 
 #include "render_core/rhi/queue.h"
@@ -11,8 +10,6 @@
 namespace Mizu::Dx12
 {
 
-class Dx12Fence;
-
 class Dx12Queue : public Queue
 {
   public:
@@ -22,7 +19,7 @@ class Dx12Queue : public Queue
     CommandBufferType get_type() const override { return m_type; }
 
     using Queue::submit;
-    SyncPoint submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info) override;
+    SyncPoint submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info) override;
 
     SyncPoint bind_sparse(const SparseBindBatch& batch, const SubmitInfo& info) override;
 
@@ -43,7 +40,7 @@ class Dx12Queue : public Queue
     ID3D12CommandQueue* m_queue = nullptr;
     CommandBufferType m_type;
 
-    std::unique_ptr<Dx12Fence> m_fence;
+    UniqueHandle<Fence> m_fence;
     uint64_t m_last_value = 0;
 
     mutable std::mutex m_mutex;

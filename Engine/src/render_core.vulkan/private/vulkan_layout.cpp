@@ -60,6 +60,8 @@ DescriptorSetLayoutHandle VulkanDescriptorSetLayoutCache::create(const Descripto
         key.items.push_back(item);
     }
 
+    const std::lock_guard lock(m_mutex);
+
     if (const auto it = m_handles.find(key); it != m_handles.end())
     {
         return it->second;
@@ -141,22 +143,22 @@ DescriptorSetLayoutHandle VulkanDescriptorSetLayoutCache::create(const Descripto
 
 VkDescriptorSetLayout VulkanDescriptorSetLayoutCache::get(DescriptorSetLayoutHandle handle) const
 {
-    MIZU_ASSERT(contains(handle), "VulkanDescriptorSetLayoutCache does not contain layout with handle {}", handle.id);
-    return m_cache.find(handle)->second;
+    const std::lock_guard lock(m_mutex);
+
+    const auto it = m_cache.find(handle);
+    MIZU_ASSERT(
+        it != m_cache.end(), "VulkanDescriptorSetLayoutCache does not contain layout with handle {}", handle.id);
+    return it->second;
 }
 
 VkDescriptorSetLayout VulkanDescriptorSetLayoutCache::get_empty_layout()
 {
-    if (!m_empty_layout_handle.is_valid())
-    {
-        m_empty_layout_handle = create(DescriptorSetLayoutDescription{});
-    }
-
-    return get(m_empty_layout_handle);
+    return get(create(DescriptorSetLayoutDescription{}));
 }
 
 bool VulkanDescriptorSetLayoutCache::contains(DescriptorSetLayoutHandle handle) const
 {
+    const std::lock_guard lock(m_mutex);
     return m_cache.find(handle) != m_cache.end();
 }
 

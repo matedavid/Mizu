@@ -1,10 +1,7 @@
 #pragma once
 
-#include <memory>
-
 #include "render_core/rhi/pipeline.h"
 
-#include "dx12_buffer_resource.h"
 #include "dx12_core.h"
 #include "dx12_root_signature.h"
 
@@ -67,7 +64,7 @@ class Dx12Pipeline : public Pipeline
 
     // RayTracingPipeline Specific
     ID3D12StateObject* m_ray_tracing_state_object = nullptr;
-    std::shared_ptr<Dx12BufferResource> m_sbt_buffer;
+    UniqueHandle<BufferResource> m_sbt_buffer;
     D3D12_GPU_VIRTUAL_ADDRESS_RANGE m_ray_generation_region{};
     D3D12_GPU_VIRTUAL_ADDRESS_RANGE_AND_STRIDE m_miss_region{};
     D3D12_GPU_VIRTUAL_ADDRESS_RANGE_AND_STRIDE m_hit_region{};

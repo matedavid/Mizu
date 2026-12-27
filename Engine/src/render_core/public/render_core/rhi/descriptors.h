@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -10,15 +9,13 @@
 #include "base/utils/hash.h"
 
 #include "render_core/definitions/shader_types.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/resource_view.h"
+#include "render_core/rhi/sampler_state.h"
 #include "render_core/rhi/shader.h"
 
 namespace Mizu
 {
-
-// Forward declarations
-class AccelerationStructure;
-class SamplerState;
 
 // clang-format off
 #define MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(_name)                       \
@@ -68,7 +65,7 @@ class SamplerState;
     X(StructuredBufferUav, ShaderResourceType::StructuredBufferUav, BufferResourceView)   \
     X(ByteAddressBufferSrv, ShaderResourceType::ByteAddressBufferSrv, BufferResourceView) \
     X(ByteAddressBufferUav, ShaderResourceType::ByteAddressBufferUav, BufferResourceView) \
-    X(SamplerState, ShaderResourceType::SamplerState, std::shared_ptr<SamplerState>)      \
+    X(SamplerState, ShaderResourceType::SamplerState, SamplerHandle)                      \
     X(AccelerationStructure, ShaderResourceType::AccelerationStructure, AccelerationStructureView)
 
 struct DescriptorItem
@@ -97,7 +94,7 @@ using WriteDescriptorValueT = std::variant<
     BufferResourceView,
     ImageResourceView,
     AccelerationStructureView,
-    std::shared_ptr<SamplerState>>;
+    SamplerHandle>;
 // clang-format on
 
 struct WriteDescriptor
@@ -137,7 +134,6 @@ enum class DescriptorSetAllocationType
 };
 
 constexpr uint32_t BINDLESS_DESCRIPTOR_COUNT = std::numeric_limits<uint32_t>::max();
-
 constexpr size_t INVALID_DESCRIPTOR_HANDLE = std::numeric_limits<size_t>::max();
 
 struct DescriptorSetLayoutHandle
@@ -247,6 +243,8 @@ class DescriptorSet
 
     virtual void update(std::span<const WriteDescriptor> writes, uint32_t array_offset = 0) = 0;
 };
+
+using DescriptorSetHandle = Handle<DescriptorSet>;
 
 } // namespace Mizu
 

@@ -11,8 +11,11 @@
 namespace Mizu::Vulkan
 {
 
-// Forward declarations
-class VulkanPipeline;
+struct VulkanCommandBufferAllocation
+{
+    VkCommandPool command_pool = VK_NULL_HANDLE;
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+};
 
 class VulkanCommandBuffer : public CommandBuffer
 {
@@ -25,7 +28,7 @@ class VulkanCommandBuffer : public CommandBuffer
     void begin() override;
     void end() override;
 
-    void bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set) override;
+    void bind_descriptor_set(DescriptorSetHandle descriptor_set, uint32_t set) override;
     void push_constant(uint32_t size, const void* data) const override;
 
     void begin_render_pass(const RenderPassInfo& info) override;
@@ -35,10 +38,10 @@ class VulkanCommandBuffer : public CommandBuffer
     void set_viewport(const Viewport& viewport) override;
     void set_scissor(const Scissor& scissor) override;
 
-    void bind_pipeline(std::shared_ptr<Pipeline> pipeline) override;
+    void bind_pipeline(PipelineHandle pipeline) override;
 
-    void bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset = 0) override;
-    void bind_index_buffer(const BufferResource& index_buffer, IndexBufferFormat format, uint64_t offset = 0) override;
+    void bind_vertex_buffer(BufferHandle vertex_buffer, uint64_t offset = 0) override;
+    void bind_index_buffer(BufferHandle index_buffer, IndexBufferFormat format, uint64_t offset = 0) override;
 
     void draw(uint32_t vertex_count, uint32_t first_vertex, uint32_t instance_count = 1, uint32_t first_instance = 0)
         override;
@@ -49,22 +52,21 @@ class VulkanCommandBuffer : public CommandBuffer
         uint32_t instance_count = 1,
         uint32_t first_instance = 0) override;
 
-    void draw_indirect(const BufferResource& buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
-        const override;
+    void draw_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride) const override;
     void draw_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const override;
 
-    void draw_indexed_indirect(const BufferResource& buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
+    void draw_indexed_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
         const override;
     void draw_indexed_indirect_count(
-        const BufferResource& buffer,
+        BufferHandle buffer,
         uint64_t offset,
-        const BufferResource& count_buffer,
+        BufferHandle count_buffer,
         uint64_t count_buffer_offset,
         uint32_t max_draw_count,
         uint32_t stride) const override;
@@ -78,34 +80,25 @@ class VulkanCommandBuffer : public CommandBuffer
     void transition_resource(const AccelerationStructureTransitionInfo& info) const override;
     void transition_resources(std::span<ResourceTransitionInfoT> infos) const override;
 
-    void copy_buffer_to_buffer(
-        const BufferResource& source,
-        const BufferResource& dest,
-        const CopyBufferToBufferInfo& info) const override;
-    void copy_image_to_image(const ImageResource& source, const ImageResource& dest, const CopyImageToImageInfo& info)
+    void copy_buffer_to_buffer(BufferHandle source, BufferHandle dest, const CopyBufferToBufferInfo& info)
         const override;
-    void copy_buffer_to_image(
-        const BufferResource& buffer,
-        const ImageResource& image,
-        const CopyBufferToImageInfo& info) const override;
-    void copy_image_to_buffer(
-        const ImageResource& image,
-        const BufferResource& buffer,
-        const CopyImageToBufferInfo& info) const override;
+    void copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info) const override;
+    void copy_buffer_to_image(BufferHandle buffer, ImageHandle image, const CopyBufferToImageInfo& info) const override;
+    void copy_image_to_buffer(ImageHandle image, BufferHandle buffer, const CopyImageToBufferInfo& info) const override;
 
-    void build_blas(const AccelerationStructure& blas, const BufferResource& scratch_buffer) const override;
+    void build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const override;
     void build_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const override;
     void update_tlas(
-        const AccelerationStructure& tlas,
+        AccelerationStructureHandle tlas,
         std::span<AccelerationStructureInstanceData> instances,
         const BufferResourceView& instances_view,
         const BufferResourceView& scratch_view) const override;
 
-    void fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
+    void fill_buffer(BufferHandle buffer, uint64_t size, uint64_t offset, uint32_t data) const override;
 
     void begin_gpu_marker(std::string_view label) override;
     void end_gpu_marker() override;
@@ -117,12 +110,13 @@ class VulkanCommandBuffer : public CommandBuffer
 #endif
 
   private:
+    VulkanCommandBufferAllocation m_allocation{};
     VkCommandBuffer m_command_buffer{VK_NULL_HANDLE};
     CommandBufferType m_type;
 
     bool m_render_pass_active = false;
 
-    std::shared_ptr<VulkanPipeline> m_bound_pipeline{nullptr};
+    PipelineHandle m_bound_pipeline{};
 
 #if MIZU_PROFILING_ENABLED
     TracyVkCtx m_tracy_ctx = nullptr;

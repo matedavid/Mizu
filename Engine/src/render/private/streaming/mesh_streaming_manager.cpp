@@ -65,12 +65,18 @@ void MeshStreamingManager::update(const StreamingContext& context)
             math::ceil_div(static_cast<uint32_t>(m_streamable_meshes.size()), MESH_FRAMES_TO_UPDATE);
     }
 
-    for (MeshAssetHandle handle : m_dirty_handles)
+    for (auto it = m_dirty_handles.begin(); it != m_dirty_handles.end();)
     {
-        refresh(handle, context);
+        const bool needs_streaming = refresh(*it, context);
+        if (needs_streaming)
+        {
+            ++it;
+        }
+        else
+        {
+            it = m_dirty_handles.erase(it);
+        }
     }
-
-    m_dirty_handles.clear();
 
     for (uint32_t i = 0; i < m_iterations_per_update; ++i)
     {
@@ -401,7 +407,7 @@ bool MeshStreamingManager::is_drawable(MeshAssetHandle handle) const
     return payload != nullptr && payload->resident_level > 0;
 }
 
-void MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContext& context)
+bool MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContext& context)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -410,7 +416,7 @@ void MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContex
     if (status == ResidencyStatus::Loading)
     {
         // If currently streaming, ignore and defer to a next frame to prevent race conditions
-        return;
+        return true;
     }
 
     // Check if there is already a pending request for this texture handle
@@ -418,7 +424,7 @@ void MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContex
     // single, max, request
     if (has_pending_request_for_handle(handle))
     {
-        return;
+        return true;
     }
 
     const uint32_t references = m_residency.get_references(handle);
@@ -428,27 +434,27 @@ void MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContex
     if (references == 0 && payload->resident_level == 0)
     {
         unregister_mesh(handle);
-        return;
+        return false;
     }
 
     MeshEntry* entry = find_entry(handle);
     if (entry == nullptr)
     {
         MIZU_UNREACHABLE("Failed to find mesh entry for handle: {}", handle.get_id());
-        return;
+        return false;
     }
 
     const std::optional<EvaluateResult> result = evaluate(*entry, context, *payload, references);
     if (!result.has_value())
     {
         entry->residency_request_since_frame.reset();
-        return;
+        return false;
     }
 
     if (result->desired_level == payload->resident_level)
     {
         entry->residency_request_since_frame.reset();
-        return;
+        return false;
     }
 
     if (!entry->residency_request_since_frame.has_value())
@@ -465,6 +471,8 @@ void MeshStreamingManager::refresh(MeshAssetHandle handle, const StreamingContex
         .score = result->score + streaming_age_score(entry->residency_request_since_frame, context.frame.frame_num),
         .staging_size_bytes = result->staging_size_bytes,
     });
+
+    return true;
 }
 
 static uint8_t select_mesh_lod(const MeshAssetMetadata& metadata, float screen_size)

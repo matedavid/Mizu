@@ -2,13 +2,13 @@
 
 #include <cstdint>
 #include <limits>
-#include <memory>
 #include <unordered_map>
 #include <vector>
 
 #include <glm/glm.hpp>
 
 #include "render_core/rhi/buffer_resource.h"
+#include "render_core/rhi/pipeline.h"
 
 #include "render/render_graph/render_graph_builder.h"
 #include "render/scene/draw_list_system.h"
@@ -21,7 +21,6 @@ namespace Mizu
 
 class CommandBuffer;
 class MeshStreamingPool;
-class Pipeline;
 class RenderScene;
 
 inline constexpr uint32_t INVALID_BUCKET_INDEX = std::numeric_limits<uint32_t>::max();
@@ -80,7 +79,7 @@ struct GpuBucketInfo
 struct DrawBucket
 {
     RasterShaders shaders{};
-    std::shared_ptr<Pipeline> pipeline{};
+    PipelineHandle pipeline{};
 
     // Cpu backend
     uint32_t element_first = 0;
@@ -204,9 +203,9 @@ class DrawListSystem
         FrameAllocation buckets{};
         FrameAllocation mesh_lod_tables{};
 
-        BufferResource* resolved_indirect_commands_buffer = nullptr;
-        BufferResource* resolved_count_buffer = nullptr;
-        BufferResource* resolved_draw_data_buffer = nullptr;
+        BufferHandle resolved_indirect_commands_buffer{};
+        BufferHandle resolved_count_buffer{};
+        BufferHandle resolved_draw_data_buffer{};
     };
 
     GpuResources m_gpu_resources{};
@@ -226,7 +225,7 @@ class DrawListSystem
     void gpu_dispatch_bucket(CommandBuffer& command, const DrawBucket& bucket) const;
 
     // Execution
-    std::shared_ptr<DescriptorSet> create_draw_list_descriptor_set(const DrawListEntry& list) const;
+    DescriptorSetHandle create_draw_list_descriptor_set(const DrawListEntry& list) const;
     void resolve_pipelines();
 };
 

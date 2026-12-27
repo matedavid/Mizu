@@ -61,13 +61,13 @@ class SimpleRtxRenderTest : public RenderTest
 
     void cleanup_test() override
     {
-        m_cube_vb = nullptr;
-        m_cube_ib = nullptr;
-        m_cube_blas = nullptr;
-        m_cube_tlas = nullptr;
-        m_as_scratch_buffer = nullptr;
-        m_point_lights_buffer = nullptr;
-        m_camera_info = nullptr;
+        m_cube_vb.reset();
+        m_cube_ib.reset();
+        m_cube_blas.reset();
+        m_cube_tlas.reset();
+        m_as_scratch_buffer.reset();
+        m_point_lights_buffer.reset();
+        m_camera_info.reset();
     }
 
     void run_test(RenderGraphBuilder& builder, const RenderTestExecutionEnvironment& environment) override
@@ -125,7 +125,7 @@ class SimpleRtxRenderTest : public RenderTest
                 const auto scratch_buffer = resources.get_buffer(data.scratch_buffer);
 
                 command.update_tlas(
-                    *tlas, instances, data.instances_allocation.view, BufferResourceView::create(scratch_buffer));
+                    tlas, instances, data.instances_allocation.view, BufferResourceView::create(scratch_buffer));
             });
 
         const RenderGraphResource camera_info_ref = builder.register_external_buffer(
@@ -189,7 +189,7 @@ class SimpleRtxRenderTest : public RenderTest
                         0, AccelerationStructureView::create(resources.get_acceleration_structure(data.scene_tlas))),
                 };
 
-                const auto descriptor_set_0 = g_render_device->allocate_descriptor_set(
+                const DescriptorSetHandle descriptor_set_0 = g_render_device->allocate_descriptor_set(
                     TraceRaysLayout0::get_layout(), DescriptorSetAllocationType::Transient);
                 descriptor_set_0->update(writes_0);
 
@@ -210,25 +210,25 @@ class SimpleRtxRenderTest : public RenderTest
                         2, BufferResourceView::create(resources.get_buffer(data.point_lights))),
                 };
 
-                const auto descriptor_set_1 = g_render_device->allocate_descriptor_set(
+                const DescriptorSetHandle descriptor_set_1 = g_render_device->allocate_descriptor_set(
                     TraceRaysLayout1::get_layout(), DescriptorSetAllocationType::Transient);
                 descriptor_set_1->update(writes_1);
 
-                command.bind_descriptor_set(*descriptor_set_0, 0);
-                command.bind_descriptor_set(*descriptor_set_1, 1);
+                command.bind_descriptor_set(descriptor_set_0, 0);
+                command.bind_descriptor_set(descriptor_set_1, 1);
 
                 command.trace_rays({width, height, 1});
             });
     }
 
   private:
-    std::shared_ptr<BufferResource> m_cube_vb;
-    std::shared_ptr<BufferResource> m_cube_ib;
-    std::shared_ptr<AccelerationStructure> m_cube_blas;
-    std::shared_ptr<AccelerationStructure> m_cube_tlas;
-    std::shared_ptr<BufferResource> m_as_scratch_buffer;
-    std::shared_ptr<BufferResource> m_point_lights_buffer;
-    std::shared_ptr<BufferResource> m_camera_info;
+    UniqueHandle<BufferResource> m_cube_vb;
+    UniqueHandle<BufferResource> m_cube_ib;
+    UniqueHandle<AccelerationStructure> m_cube_blas;
+    UniqueHandle<AccelerationStructure> m_cube_tlas;
+    UniqueHandle<BufferResource> m_as_scratch_buffer;
+    UniqueHandle<BufferResource> m_point_lights_buffer;
+    UniqueHandle<BufferResource> m_camera_info;
     std::vector<RtxPointLight> m_point_lights;
 
     void create_cube_mesh()
@@ -309,8 +309,8 @@ class SimpleRtxRenderTest : public RenderTest
         m_cube_vb = g_render_device->create_buffer(vb_desc);
         m_cube_ib = g_render_device->create_buffer(ib_desc);
 
-        BufferUtils::initialize_buffer(*m_cube_vb, reinterpret_cast<const uint8_t*>(vertices.data()), vb_desc.size);
-        BufferUtils::initialize_buffer(*m_cube_ib, reinterpret_cast<const uint8_t*>(indices.data()), ib_desc.size);
+        BufferUtils::initialize_buffer(m_cube_vb, reinterpret_cast<const uint8_t*>(vertices.data()), vb_desc.size);
+        BufferUtils::initialize_buffer(m_cube_ib, reinterpret_cast<const uint8_t*>(indices.data()), ib_desc.size);
     }
 
     void build_acceleration_structures(FrameLinearAllocator& frame_allocator)
@@ -360,7 +360,7 @@ class SimpleRtxRenderTest : public RenderTest
         m_as_scratch_buffer = g_render_device->create_buffer(scratch_desc);
 
         CommandUtils::submit_single_time(CommandBufferType::Graphics, [=, this](CommandBuffer& command) {
-            command.build_blas(*m_cube_blas, *m_as_scratch_buffer);
+            command.build_blas(m_cube_blas, m_as_scratch_buffer);
         });
 
         const uint64_t instances_buffer_size =
@@ -388,7 +388,7 @@ class SimpleRtxRenderTest : public RenderTest
             };
 
             command.build_tlas(
-                *m_cube_tlas, instances, instances_allocation.view, BufferResourceView::create(m_as_scratch_buffer));
+                m_cube_tlas, instances, instances_allocation.view, BufferResourceView::create(m_as_scratch_buffer));
         });
     }
 

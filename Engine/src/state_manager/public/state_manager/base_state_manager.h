@@ -1,9 +1,8 @@
 #pragma once
 
 #include <array>
-#include <condition_variable>
+#include <atomic>
 #include <cstdint>
-#include <mutex>
 #include <stack>
 #include <vector>
 
@@ -75,9 +74,6 @@ class BaseStateManager : public IStateManager
   private:
     std::stack<uint64_t> m_available_handles{};
     std::array<uint64_t, Config::MaxNumHandles> m_handle_generation{};
-
-    std::condition_variable m_tick_consumed_cv;
-    std::mutex m_tick_consumed_mutex;
 
     struct Tick
     {

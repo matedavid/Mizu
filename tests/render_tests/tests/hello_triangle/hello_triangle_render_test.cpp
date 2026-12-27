@@ -48,7 +48,7 @@ class HelloTriangleRenderTest : public RenderTest
         m_vertex_buffer->set_data(data);
     }
 
-    void cleanup_test() override { m_vertex_buffer = nullptr; }
+    void cleanup_test() override { m_vertex_buffer.reset(); }
 
     void run_test(RenderGraphBuilder& builder, const RenderTestExecutionEnvironment& environment) override
     {
@@ -97,7 +97,7 @@ class HelloTriangleRenderTest : public RenderTest
 
                     command.bind_pipeline(pipeline);
 
-                    command.bind_vertex_buffer(*m_vertex_buffer);
+                    command.bind_vertex_buffer(m_vertex_buffer);
                     command.draw(3, 0);
                 }
                 command.end_render_pass();
@@ -105,7 +105,7 @@ class HelloTriangleRenderTest : public RenderTest
     }
 
   private:
-    std::shared_ptr<BufferResource> m_vertex_buffer = nullptr;
+    UniqueHandle<BufferResource> m_vertex_buffer{};
 };
 
 REGISTER_RENDER_TEST(HelloTriangleRenderTest);

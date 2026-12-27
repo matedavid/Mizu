@@ -5,6 +5,7 @@
 
 #include "base/debug/assert.h"
 #include "base/debug/logging.h"
+#include "render_core/allocators/gpu_allocator.h"
 
 #include "dx12_acceleration_structure.h"
 #include "dx12_buffer_resource.h"
@@ -14,7 +15,6 @@
 #include "dx12_image_resource.h"
 #include "dx12_pipeline.h"
 #include "dx12_root_signature.h"
-#include "dx12_sampler_state.h"
 #include "dx12_shader.h"
 #include "dx12_swapchain.h"
 #include "dx12_synchronization.h"
@@ -212,6 +212,8 @@ Dx12Device::Dx12Device([[maybe_unused]] const DeviceCreationDescription& desc)
 
     Dx12Context.device = this;
 
+    m_resources = std::make_unique<Dx12Resources>(m_retire_queue);
+
 #if MIZU_DX12_VALIDATIONS_ENABLED
     if (Dx12Context.validations_enabled)
     {
@@ -267,7 +269,6 @@ Dx12Device::Dx12Device([[maybe_unused]] const DeviceCreationDescription& desc)
     Dx12Context.current_frame_in_flight_idx = 0;
 
     create_queues();
-    create_per_thread_command_info();
     retrieve_device_capabilities();
 }
 
@@ -277,7 +278,9 @@ Dx12Device::~Dx12Device()
 
     wait_idle();
 
-    destroy_default_allocator();
+    m_retire_queue.flush({});
+
+    m_default_allocator.reset();
 
     Dx12Context.pipeline_layout_cache.reset();
     Dx12Context.descriptor_set_layout_cache.reset();
@@ -292,26 +295,20 @@ Dx12Device::~Dx12Device()
     m_transfer_queue = nullptr;
     m_queues.clear();
 
-    const auto release_command_info_type = [](ThreadCommandInfo::Type& type) {
-        while (!type.available_command_buffers.empty())
-        {
-            ID3D12GraphicsCommandList7* cmd_list = type.available_command_buffers.top();
-            type.available_command_buffers.pop();
-            cmd_list->Release();
-        }
+    // Needed because the objects destroyed after the first flush add more functions to the RetireQueue
+    // e.g. the default allocator retires its heaps and the queues retire their fences
+    m_retire_queue.flush({});
 
-        for (ID3D12CommandAllocator* alloc : type.command_allocators)
-        {
-            if (alloc)
-                alloc->Release();
-        }
-    };
+    m_resources.reset();
 
-    for (ThreadCommandInfo& info : m_per_thread_command_info)
+    for (std::stack<Dx12CommandListAllocation>& available : m_available_command_lists)
     {
-        release_command_info_type(info.graphics);
-        release_command_info_type(info.compute);
-        release_command_info_type(info.transfer);
+        while (!available.empty())
+        {
+            available.top().command_list->Release();
+            available.top().command_allocator->Release();
+            available.pop();
+        }
     }
 
     m_device->Release();
@@ -372,144 +369,53 @@ Queue& Dx12Device::get_queue(CommandBufferType type) const
     return get_native_queue(type);
 }
 
-ID3D12GraphicsCommandList7* Dx12Device::allocate_command_list(CommandBufferType type, uint32_t frame_in_flight_idx)
+Dx12CommandListAllocation Dx12Device::allocate_command_list(CommandBufferType type)
 {
-    ThreadCommandInfo::Type& thread_info = get_thread_command_info(std::this_thread::get_id(), type);
-    MIZU_ASSERT(!thread_info.command_allocators.empty(), "Could not select command allocator");
-
-    if (!thread_info.available_command_buffers.empty())
     {
-        ID3D12GraphicsCommandList7* command_list = thread_info.available_command_buffers.top();
-        thread_info.available_command_buffers.pop();
-        thread_info.command_buffers_in_usage++;
+        const std::lock_guard lock(m_available_command_lists_mutex);
 
-        return command_list;
+        std::stack<Dx12CommandListAllocation>& available = m_available_command_lists[type];
+        if (!available.empty())
+        {
+            const Dx12CommandListAllocation allocation = available.top();
+            available.pop();
+            return allocation;
+        }
     }
 
-    D3D12_COMMAND_LIST_TYPE allocator_type = D3D12_COMMAND_LIST_TYPE_NONE;
+    return create_command_list_allocation(type);
+}
+
+void Dx12Device::free_command_list(const Dx12CommandListAllocation& allocation, CommandBufferType type)
+{
+    const std::lock_guard lock(m_available_command_lists_mutex);
+    m_available_command_lists[type].push(allocation);
+}
+
+Dx12CommandListAllocation Dx12Device::create_command_list_allocation(CommandBufferType type) const
+{
+    D3D12_COMMAND_LIST_TYPE command_list_type = D3D12_COMMAND_LIST_TYPE_NONE;
 
     switch (type)
     {
     case CommandBufferType::Graphics:
-        allocator_type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        command_list_type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         break;
     case CommandBufferType::Compute:
-        allocator_type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
+        command_list_type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
         break;
     case CommandBufferType::Transfer:
-        allocator_type = D3D12_COMMAND_LIST_TYPE_COPY;
+        command_list_type = D3D12_COMMAND_LIST_TYPE_COPY;
         break;
     }
 
-    ID3D12GraphicsCommandList7* command_list;
-    DX12_CHECK(m_device->CreateCommandList(
-        0, allocator_type, thread_info.command_allocators[frame_in_flight_idx], nullptr, IID_PPV_ARGS(&command_list)));
-    command_list->Close();
+    Dx12CommandListAllocation allocation{};
 
-    thread_info.command_buffers_in_usage++;
+    DX12_CHECK(m_device->CreateCommandAllocator(command_list_type, IID_PPV_ARGS(&allocation.command_allocator)));
+    DX12_CHECK(m_device->CreateCommandList1(
+        0, command_list_type, D3D12_COMMAND_LIST_FLAG_NONE, IID_PPV_ARGS(&allocation.command_list)));
 
-    return command_list;
-}
-
-void Dx12Device::free_command_list(ID3D12GraphicsCommandList7* command_list, CommandBufferType type)
-{
-    const std::thread::id thread_id = std::this_thread::get_id();
-
-    ThreadCommandInfo::Type& thread_info = get_thread_command_info(thread_id, type);
-    MIZU_ASSERT(!thread_info.command_allocators.empty(), "Could not select command allocator");
-
-    MIZU_ASSERT(command_list != nullptr, "command_list can't be nullptr");
-
-    thread_info.available_command_buffers.push(command_list);
-    thread_info.command_buffers_in_usage--;
-
-    if (thread_info.command_buffers_in_usage == 0)
-    {
-        const std::lock_guard lock(m_assign_thread_info_mutex);
-
-        const auto it = m_thread_to_command_info_map.find(thread_id);
-        m_available_per_thread_command_info_idx.push(it->second);
-        m_thread_to_command_info_map.erase(it);
-    }
-}
-
-void Dx12Device::create_per_thread_command_info()
-{
-    const uint32_t num_threads = std::thread::hardware_concurrency();
-    m_per_thread_command_info.reserve(num_threads);
-
-    for (uint32_t i = 0; i < num_threads; ++i)
-    {
-        m_per_thread_command_info.push_back(create_thread_command_info());
-        m_available_per_thread_command_info_idx.push(num_threads - i - 1);
-    }
-}
-
-Dx12Device::ThreadCommandInfo Dx12Device::create_thread_command_info()
-{
-    constexpr uint32_t STARTING_COMMAND_BUFFER_COUNT = 5;
-
-    const auto create_type = [&](D3D12_COMMAND_LIST_TYPE type) -> ThreadCommandInfo::Type {
-        ThreadCommandInfo::Type command_info{};
-
-        command_info.command_allocators.resize(Dx12Context.frames_in_flight);
-        for (uint32_t i = 0; i < Dx12Context.frames_in_flight; ++i)
-        {
-            DX12_CHECK(m_device->CreateCommandAllocator(type, IID_PPV_ARGS(&command_info.command_allocators[i])));
-        }
-
-        for (uint32_t i = 0; i < STARTING_COMMAND_BUFFER_COUNT; ++i)
-        {
-            ID3D12GraphicsCommandList7* command_list;
-            DX12_CHECK(m_device->CreateCommandList(
-                0, type, command_info.command_allocators[0], nullptr, IID_PPV_ARGS(&command_list)));
-            command_list->Close();
-            command_info.available_command_buffers.push(command_list);
-        }
-
-        // Reset the allocator used for initial command list creation just in case.
-        DX12_CHECK(command_info.command_allocators[0]->Reset());
-
-        command_info.command_buffers_in_usage = 0;
-
-        return command_info;
-    };
-
-    ThreadCommandInfo info{};
-    info.graphics = create_type(D3D12_COMMAND_LIST_TYPE_DIRECT);
-    info.compute = create_type(D3D12_COMMAND_LIST_TYPE_COMPUTE);
-    info.transfer = create_type(D3D12_COMMAND_LIST_TYPE_COPY);
-
-    return info;
-}
-
-Dx12Device::ThreadCommandInfo::Type& Dx12Device::get_thread_command_info(std::thread::id id, CommandBufferType type)
-{
-    auto it = m_thread_to_command_info_map.find(id);
-    if (it == m_thread_to_command_info_map.end())
-    {
-        const std::lock_guard lock(m_assign_thread_info_mutex);
-
-        if (m_available_per_thread_command_info_idx.empty())
-        {
-            m_per_thread_command_info.push_back(create_thread_command_info());
-            m_available_per_thread_command_info_idx.push(static_cast<uint32_t>(m_per_thread_command_info.size() - 1));
-        }
-
-        const uint32_t next_idx = m_available_per_thread_command_info_idx.top();
-        m_available_per_thread_command_info_idx.pop();
-
-        it = m_thread_to_command_info_map.insert({id, next_idx}).first;
-    }
-
-    ThreadCommandInfo& info = m_per_thread_command_info[it->second];
-    return info.get_type(type);
-}
-
-ID3D12CommandAllocator* Dx12Device::get_thread_command_allocator(CommandBufferType type, uint32_t frame_in_flight_idx)
-{
-    ThreadCommandInfo::Type& thread_info = get_thread_command_info(std::this_thread::get_id(), type);
-    return thread_info.command_allocators[frame_in_flight_idx];
+    return allocation;
 }
 
 void Dx12Device::create_queues()
@@ -644,13 +550,7 @@ void Dx12Device::prepare_frame(uint32_t frame_in_flight_idx)
 {
     Dx12Context.current_frame_in_flight_idx = frame_in_flight_idx;
 
-    for (ThreadCommandInfo& info : m_per_thread_command_info)
-    {
-        info.graphics.command_allocators[frame_in_flight_idx]->Reset();
-        info.compute.command_allocators[frame_in_flight_idx]->Reset();
-        info.transfer.command_allocators[frame_in_flight_idx]->Reset();
-    }
-
+    m_resources->transient_descriptors.reset();
     Dx12Context.descriptor_manager->reset_transient(Dx12Context.current_frame_in_flight_idx);
 
     for (const std::unique_ptr<Dx12Queue>& queue : m_queues)
@@ -671,63 +571,59 @@ void Dx12Device::wait_idle() const
 // Creation functions
 //
 
-std::shared_ptr<BufferResource> Dx12Device::create_buffer(
-    const BufferDescription& desc,
-    const MemoryPlacement& placement) const
+BufferHandle Dx12Device::create_buffer(const BufferDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<Dx12BufferResource>(desc, placement);
+    return m_resources->buffers.create(desc, std::move(memory));
 }
 
-std::shared_ptr<ImageResource> Dx12Device::create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-    const
+ImageHandle Dx12Device::create_image(const ImageDescription& desc, ResourceMemory memory)
 {
-    return std::make_shared<Dx12ImageResource>(desc, placement);
+    return m_resources->images.create(desc, std::move(memory));
 }
 
-std::shared_ptr<BufferResource> Dx12Device::create_sparse_buffer(const BufferDescription& desc) const
+BufferHandle Dx12Device::create_sparse_buffer(const BufferDescription& desc)
 {
-    return std::make_shared<Dx12BufferResource>(desc, Dx12BufferResource::Sparse);
+    return m_resources->buffers.create(desc, Dx12BufferResource::Sparse);
 }
 
-std::shared_ptr<ImageResource> Dx12Device::create_sparse_image(const ImageDescription& desc) const
+ImageHandle Dx12Device::create_sparse_image(const ImageDescription& desc)
 {
-    return std::make_shared<Dx12ImageResource>(desc, Dx12ImageResource::Sparse);
+    return m_resources->images.create(desc, Dx12ImageResource::Sparse);
 }
 
-std::shared_ptr<AccelerationStructure> Dx12Device::create_acceleration_structure(
-    const AccelerationStructureDescription& desc) const
+AccelerationStructureHandle Dx12Device::create_acceleration_structure(const AccelerationStructureDescription& desc)
 {
-    return std::make_shared<Dx12AccelerationStructure>(desc);
+    return m_resources->acceleration_structures.create(desc);
 }
 
-std::shared_ptr<CommandBuffer> Dx12Device::create_command_buffer(CommandBufferType type) const
+CommandBufferHandle Dx12Device::create_command_buffer(CommandBufferType type)
 {
-    return std::make_shared<Dx12CommandBuffer>(type);
+    return m_resources->command_buffers.create(type);
 }
 
-std::shared_ptr<Shader> Dx12Device::create_shader(const ShaderDescription& desc) const
+ShaderHandle Dx12Device::create_shader(const ShaderDescription& desc)
 {
-    return std::make_shared<Dx12Shader>(desc);
+    return m_resources->shaders.create(desc);
 }
 
-std::shared_ptr<SamplerState> Dx12Device::create_sampler_state(const SamplerStateDescription& desc) const
+SamplerHandle Dx12Device::create_sampler(const SamplerStateDescription& desc)
 {
-    return std::make_shared<Dx12SamplerState>(desc);
+    return m_resources->samplers.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const GraphicsPipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const GraphicsPipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const ComputePipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const ComputePipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
-std::shared_ptr<Pipeline> Dx12Device::create_pipeline(const RayTracingPipelineDescription& desc) const
+PipelineHandle Dx12Device::create_pipeline(const RayTracingPipelineDescription& desc)
 {
-    return std::make_shared<Dx12Pipeline>(desc);
+    return m_resources->pipelines.create(desc);
 }
 
 DescriptorSetLayoutHandle Dx12Device::create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const
@@ -740,35 +636,37 @@ PipelineLayoutHandle Dx12Device::create_pipeline_layout(const PipelineLayoutDesc
     return Dx12Context.pipeline_layout_cache->create(desc);
 }
 
-std::shared_ptr<DescriptorSet> Dx12Device::allocate_descriptor_set(
+DescriptorSetHandle Dx12Device::allocate_descriptor_set(
     DescriptorSetLayoutHandle layout,
     DescriptorSetAllocationType type,
-    uint32_t variable_count) const
+    uint32_t variable_count)
 {
+    Dx12DescriptorManager& manager = *Dx12Context.descriptor_manager;
+
     switch (type)
     {
     case DescriptorSetAllocationType::Transient:
-        return Dx12Context.descriptor_manager->allocate_transient(layout);
+        return m_resources->transient_descriptors.create(manager.allocate_transient(layout), manager, type);
     case DescriptorSetAllocationType::Persistent:
-        return Dx12Context.descriptor_manager->allocate_persistent(layout);
+        return m_resources->descriptors.create(manager.allocate_persistent(layout), manager, type);
     case DescriptorSetAllocationType::Bindless:
-        return Dx12Context.descriptor_manager->allocate_bindless(layout, variable_count);
+        return m_resources->descriptors.create(manager.allocate_bindless(layout, variable_count), manager, type);
     }
 }
 
-std::shared_ptr<Fence> Dx12Device::create_fence(uint64_t initial_value) const
+FenceHandle Dx12Device::create_fence(uint64_t initial_value)
 {
-    return std::make_shared<Dx12Fence>(initial_value);
+    return m_resources->fences.create(initial_value);
 }
 
-std::shared_ptr<Swapchain> Dx12Device::create_swapchain(const SwapchainDescription& desc) const
+SwapchainHandle Dx12Device::create_swapchain(const SwapchainDescription& desc)
 {
-    return std::make_shared<Dx12Swapchain>(desc);
+    return m_resources->swapchains.create(desc);
 }
 
-std::shared_ptr<GpuHeap> Dx12Device::create_gpu_heap(const GpuHeapDescription& desc) const
+GpuHeapHandle Dx12Device::create_gpu_heap(const GpuHeapDescription& desc)
 {
-    return std::make_shared<Dx12GpuHeap>(desc);
+    return m_resources->gpu_heaps.create(desc);
 }
 
 //

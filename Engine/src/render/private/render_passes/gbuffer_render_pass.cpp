@@ -119,7 +119,7 @@ void add_gbuffer_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackb
                 WriteDescriptor::SamplerState(0, get_sampler_state({})),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 GbufferPass_Layout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 

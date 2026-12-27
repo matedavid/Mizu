@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
 #include "render_core/rhi/swapchain.h"
@@ -10,10 +9,6 @@
 namespace Mizu::Vulkan
 {
 
-// Forward declarations
-class VulkanFence;
-class VulkanImageResource;
-
 class VulkanSwapchain : public Swapchain
 {
   public:
@@ -22,7 +17,7 @@ class VulkanSwapchain : public Swapchain
 
     std::optional<SyncPoint> acquire_next_image() override;
     void present(const SyncPoint& rendering_done) override;
-    std::shared_ptr<ImageResource> get_image(uint32_t idx) const override;
+    ImageHandle get_image(uint32_t idx) const override;
     uint32_t get_num_images() const override { return static_cast<uint32_t>(m_images.size()); }
     uint32_t get_current_image_idx() const override { return m_current_image_idx; }
 
@@ -46,7 +41,7 @@ class VulkanSwapchain : public Swapchain
     };
     SwapchainInformation m_swapchain_info{};
 
-    std::vector<std::shared_ptr<VulkanImageResource>> m_images;
+    std::vector<UniqueHandle<ImageResource>> m_images;
 
     struct AcquireSemaphore
     {
@@ -58,7 +53,7 @@ class VulkanSwapchain : public Swapchain
 
     std::vector<VkSemaphore> m_present_semaphores;
 
-    std::unique_ptr<VulkanFence> m_image_ready_fence;
+    UniqueHandle<Fence> m_image_ready_fence;
     uint64_t m_image_ready_value = 0;
 
     void retrieve_surface();
@@ -72,6 +67,10 @@ class VulkanSwapchain : public Swapchain
     void cleanup();
 
     void retrieve_swapchain_information();
+
+    bool surface_has_extent() const;
+    VkExtent2D get_window_extent() const;
+    bool window_extent_changed() const;
 };
 
 } // namespace Mizu::Vulkan

@@ -26,43 +26,43 @@ void PipelineCache::reset()
 }
 
 template <typename MapT, typename KeyT>
-static std::shared_ptr<Pipeline> find_in_cache(const MapT& cache, const KeyT& key)
+static PipelineHandle find_in_cache(const MapT& cache, const KeyT& key)
 {
     const auto it = cache.find(key);
-    return it != cache.end() ? it->second : nullptr;
+    return it != cache.end() ? it->second.get() : PipelineHandle{};
 }
 
-std::shared_ptr<Pipeline> PipelineCache::insert(const GraphicsPipelineKey& key, std::shared_ptr<Pipeline> pipeline)
+PipelineHandle PipelineCache::insert(const GraphicsPipelineKey& key, PipelineHandle pipeline)
 {
     const std::lock_guard lock{m_mutex};
-    return m_graphics_cache.emplace(key, std::move(pipeline)).first->second;
+    return m_graphics_cache.try_emplace(key, UniqueHandle<Pipeline>{pipeline}).first->second;
 }
 
-std::shared_ptr<Pipeline> PipelineCache::insert(const ComputePipelineKey& key, std::shared_ptr<Pipeline> pipeline)
+PipelineHandle PipelineCache::insert(const ComputePipelineKey& key, PipelineHandle pipeline)
 {
     const std::lock_guard lock{m_mutex};
-    return m_compute_cache.emplace(key, std::move(pipeline)).first->second;
+    return m_compute_cache.try_emplace(key, UniqueHandle<Pipeline>{pipeline}).first->second;
 }
 
-std::shared_ptr<Pipeline> PipelineCache::insert(const RayTracingPipelineKey& key, std::shared_ptr<Pipeline> pipeline)
+PipelineHandle PipelineCache::insert(const RayTracingPipelineKey& key, PipelineHandle pipeline)
 {
     const std::lock_guard lock{m_mutex};
-    return m_ray_tracing_cache.emplace(key, std::move(pipeline)).first->second;
+    return m_ray_tracing_cache.try_emplace(key, UniqueHandle<Pipeline>{pipeline}).first->second;
 }
 
-std::shared_ptr<Pipeline> PipelineCache::find(const GraphicsPipelineKey& key) const
+PipelineHandle PipelineCache::find(const GraphicsPipelineKey& key) const
 {
     const std::lock_guard lock{m_mutex};
     return find_in_cache(m_graphics_cache, key);
 }
 
-std::shared_ptr<Pipeline> PipelineCache::find(const ComputePipelineKey& key) const
+PipelineHandle PipelineCache::find(const ComputePipelineKey& key) const
 {
     const std::lock_guard lock{m_mutex};
     return find_in_cache(m_compute_cache, key);
 }
 
-std::shared_ptr<Pipeline> PipelineCache::find(const RayTracingPipelineKey& key) const
+PipelineHandle PipelineCache::find(const RayTracingPipelineKey& key) const
 {
     const std::lock_guard lock{m_mutex};
     return find_in_cache(m_ray_tracing_cache, key);
@@ -246,7 +246,7 @@ static ShaderAssetHandle get_optional_shader_handle(const std::optional<ShaderIn
     return instance.has_value() ? get_shader_declaration_asset_handle(*instance) : ShaderAssetHandle{};
 }
 
-std::shared_ptr<Pipeline> get_graphics_pipeline(
+PipelineHandle get_graphics_pipeline(
     const ShaderDeclaration& vertex,
     const ShaderDeclaration& fragment,
     const RasterizationState& raster,
@@ -258,7 +258,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
         vertex.get_instance(), fragment.get_instance(), raster, depth_stencil, color_blend, framebuffer_info);
 }
 
-std::shared_ptr<Pipeline> get_graphics_pipeline(
+PipelineHandle get_graphics_pipeline(
     const ShaderInstance& vertex,
     const ShaderInstance& fragment,
     const RasterizationState& raster,
@@ -272,7 +272,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
     return get_graphics_pipeline(vertex_handle, fragment_handle, raster, depth_stencil, color_blend, framebuffer_info);
 }
 
-std::shared_ptr<Pipeline> get_graphics_pipeline(
+PipelineHandle get_graphics_pipeline(
     ShaderAssetHandle vertex,
     ShaderAssetHandle fragment,
     const RasterizationState& raster,
@@ -290,7 +290,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
     };
 
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(key); cached != nullptr)
+    if (const auto cached = cache.find(key); cached.is_valid())
     {
         return cached;
     }
@@ -300,7 +300,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
     const ShaderReflection* vertex_reflection = get_shader_reflection(vertex);
     if (vertex_reflection == nullptr)
     {
-        return nullptr;
+        return PipelineHandle{};
     }
 
     const ShaderReflection* fragment_reflection = nullptr;
@@ -309,7 +309,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
         fragment_reflection = get_shader_reflection(fragment);
         if (fragment_reflection == nullptr)
         {
-            return nullptr;
+            return PipelineHandle{};
         }
     }
 
@@ -328,7 +328,7 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
 
     GraphicsPipelineDescription desc{};
     desc.vertex_shader = get_shader(vertex);
-    desc.fragment_shader = has_fragment ? get_shader(fragment) : nullptr;
+    desc.fragment_shader = has_fragment ? get_shader(fragment) : ShaderHandle{};
     desc.rasterization = raster;
     desc.depth_stencil = depth_stencil;
     desc.color_blend = color_blend;
@@ -338,25 +338,25 @@ std::shared_ptr<Pipeline> get_graphics_pipeline(
 
     MIZU_ASSERT(desc.vertex_shader->get_type() == ShaderType::Vertex, "Vertex shader must be ShaderType::Vertex");
     MIZU_ASSERT(
-        desc.fragment_shader == nullptr || desc.fragment_shader->get_type() == ShaderType::Fragment,
+        !desc.fragment_shader.is_valid() || desc.fragment_shader->get_type() == ShaderType::Fragment,
         "Fragment shader must be ShaderType::Fragment");
 
     return cache.insert(key, g_render_device->create_pipeline(desc));
 }
 
-std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderDeclaration& compute_shader)
+PipelineHandle get_compute_pipeline(const ShaderDeclaration& compute_shader)
 {
     return get_compute_pipeline(compute_shader.get_instance());
 }
 
-std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
+PipelineHandle get_compute_pipeline(const ShaderInstance& compute)
 {
     MIZU_ASSERT(compute.type == ShaderType::Compute, "Compute shader must be ShaderType::Compute");
 
     const ComputePipelineKey key{.compute = get_shader_declaration_asset_handle(compute)};
 
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(key); cached != nullptr)
+    if (const auto cached = cache.find(key); cached.is_valid())
     {
         return cached;
     }
@@ -365,7 +365,7 @@ std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
     if (compute_reflection == nullptr)
     {
         MIZU_ASSERT(false, "Failed to get shader reflection");
-        return nullptr;
+        return PipelineHandle{};
     }
 
     PipelineLayoutBuilder builder{};
@@ -378,7 +378,7 @@ std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
     return cache.insert(key, g_render_device->create_pipeline(desc));
 }
 
-// std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
+// PipelineHandle get_ray_tracing_pipeline(
 //     const ShaderDeclaration& raygen,
 //     const RtxShaderDeclarations& miss,
 //     const RtxShaderDeclarations& closest_hit,
@@ -401,7 +401,7 @@ std::shared_ptr<Pipeline> get_compute_pipeline(const ShaderInstance& compute)
 //         raygen.get_instance(), miss_instances, closest_hit_instances, max_ray_recursion_depth);
 // }
 
-std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
+PipelineHandle get_ray_tracing_pipeline(
     const ShaderInstance& raygen,
     const ShaderInstances& miss,
     const ShaderHitGroupInstances& hit_groups,
@@ -458,7 +458,7 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
     }
 
     PipelineCache& cache = PipelineCache::get();
-    if (const auto cached = cache.find(key); cached != nullptr)
+    if (const auto cached = cache.find(key); cached.is_valid())
     {
         return cached;
     }
@@ -480,13 +480,13 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
 
     {
         if (!add_shader_instance_reflection(raygen, builder))
-            return nullptr;
+            return PipelineHandle{};
     }
 
     for (const ShaderInstance& m : miss)
     {
         if (!add_shader_instance_reflection(m, builder))
-            return nullptr;
+            return PipelineHandle{};
     }
 
     for (const ShaderHitGroupInstance& hg : hit_groups)
@@ -494,19 +494,19 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
         if (hg.closest_hit.has_value())
         {
             if (!add_shader_instance_reflection(*hg.closest_hit, builder))
-                return nullptr;
+                return PipelineHandle{};
         }
 
         if (hg.any_hit.has_value())
         {
             if (!add_shader_instance_reflection(*hg.any_hit, builder))
-                return nullptr;
+                return PipelineHandle{};
         }
 
         if (hg.intersection.has_value())
         {
             if (!add_shader_instance_reflection(*hg.intersection, builder))
-                return nullptr;
+                return PipelineHandle{};
         }
     }
 
@@ -522,9 +522,9 @@ std::shared_ptr<Pipeline> get_ray_tracing_pipeline(
     {
         desc.hit_groups.push_back(
             RayTracingHitGroupDescription{
-                .closest_hit_shader = hg.closest_hit.has_value() ? get_shader(*hg.closest_hit) : nullptr,
-                .any_hit_shader = hg.any_hit.has_value() ? get_shader(*hg.any_hit) : nullptr,
-                .intersection_shader = hg.intersection.has_value() ? get_shader(*hg.intersection) : nullptr,
+                .closest_hit_shader = hg.closest_hit.has_value() ? get_shader(*hg.closest_hit) : ShaderHandle{},
+                .any_hit_shader = hg.any_hit.has_value() ? get_shader(*hg.any_hit) : ShaderHandle{},
+                .intersection_shader = hg.intersection.has_value() ? get_shader(*hg.intersection) : ShaderHandle{},
             });
     }
 

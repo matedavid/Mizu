@@ -20,7 +20,7 @@ namespace Mizu
 
 struct SparseBufferBind
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
 
     uint64_t resource_offset = 0;
     uint64_t size = 0;
@@ -30,7 +30,7 @@ struct SparseBufferBind
 
 struct SparseBufferUnbind
 {
-    BufferResource* buffer = nullptr;
+    BufferHandle buffer{};
 
     uint64_t resource_offset = 0;
     uint64_t size = 0;
@@ -38,7 +38,7 @@ struct SparseBufferUnbind
 
 struct SparseImageBind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
 
     uint32_t mip_level = 0;
     uint32_t array_layer = 0;
@@ -52,7 +52,7 @@ struct SparseImageBind
 
 struct SparseImageUnbind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
 
     uint32_t mip_level = 0;
     uint32_t array_layer = 0;
@@ -63,7 +63,7 @@ struct SparseImageUnbind
 
 struct SparseMipTailBind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
     // Must be 0 if the image has a single mip tail
     uint32_t array_layer = 0;
 
@@ -76,20 +76,20 @@ struct SparseMipTailBind
 
 struct SparseMipTailUnbind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
     uint32_t array_layer = 0;
 };
 
 struct SparseMetadataBind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
 
     MemoryPlacement memory{};
 };
 
 struct SparseMetadataUnbind
 {
-    ImageResource* image = nullptr;
+    ImageHandle image{};
 };
 
 class SparseBindBatch
@@ -144,15 +144,15 @@ class SparseBindBatch
 
     // A resource range can only appear once in a batch, Vulkan does not allow binding a range more than once in the
     // same VkBindSparseInfo. Remapping a range only requires a bind, it replaces the previous binding.
-    bool overlaps_buffer_range(const BufferResource* buffer, uint64_t resource_offset, uint64_t size) const;
+    bool overlaps_buffer_range(BufferHandle buffer, uint64_t resource_offset, uint64_t size) const;
     bool overlaps_image_box(
-        const ImageResource* image,
+        ImageHandle image,
         uint32_t mip_level,
         uint32_t array_layer,
         glm::uvec3 offset,
         glm::uvec3 extent) const;
-    bool overlaps_mip_tail(const ImageResource* image, uint32_t array_layer, uint64_t tail_offset, uint64_t size) const;
-    bool overlaps_metadata(const ImageResource* image) const;
+    bool overlaps_mip_tail(ImageHandle image, uint32_t array_layer, uint64_t tail_offset, uint64_t size) const;
+    bool overlaps_metadata(ImageHandle image) const;
 };
 
 struct SubmitInfo
@@ -171,12 +171,11 @@ class Queue
 
     virtual CommandBufferType get_type() const = 0;
 
-    virtual SyncPoint submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info = {}) = 0;
+    virtual SyncPoint submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info = {}) = 0;
 
-    SyncPoint submit(CommandBuffer& command_buffer, const SubmitInfo& info = {})
+    SyncPoint submit(CommandBufferHandle command_buffer, const SubmitInfo& info = {})
     {
-        CommandBuffer* command_buffer_ptr = &command_buffer;
-        return submit(std::span<CommandBuffer*>(&command_buffer_ptr, 1), info);
+        return submit(std::span<const CommandBufferHandle>(&command_buffer, 1), info);
     }
 
     virtual SyncPoint bind_sparse(const SparseBindBatch& batch, const SubmitInfo& info = {}) = 0;

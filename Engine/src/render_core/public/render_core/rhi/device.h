@@ -7,35 +7,28 @@
 #include <string_view>
 #include <variant>
 
+#include "base/debug/assert.h"
+
 #include "mizu_render_core_module.h"
+#include "render_core/allocators/gpu_allocator.h"
+#include "render_core/rhi/acceleration_structure.h"
 #include "render_core/rhi/buffer_resource.h"
 #include "render_core/rhi/command_buffer.h"
 #include "render_core/rhi/descriptors.h"
 #include "render_core/rhi/gpu_heap.h"
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/memory.h"
+#include "render_core/rhi/pipeline.h"
 #include "render_core/rhi/queue.h"
+#include "render_core/rhi/retire_queue.h"
+#include "render_core/rhi/sampler_state.h"
+#include "render_core/rhi/shader.h"
+#include "render_core/rhi/swapchain.h"
+#include "render_core/rhi/synchronization.h"
 
 namespace Mizu
 {
-
-// Forward declarations
-class AccelerationStructure;
-class Fence;
-class GpuAllocator;
-class Pipeline;
-class SamplerState;
-class Shader;
-class Swapchain;
-struct AccelerationStructureDescription;
-struct BufferDescription;
-struct ComputePipelineDescription;
-struct GraphicsPipelineDescription;
-struct ImageDescription;
-struct RayTracingPipelineDescription;
-struct SamplerStateDescription;
-struct ShaderDescription;
-struct SwapchainDescription;
 
 enum class GraphicsApi
 {
@@ -124,7 +117,6 @@ struct DeviceProperties
 class MIZU_RENDER_CORE_API Device
 {
   public:
-    Device();
     virtual ~Device();
 
     static Device* create(const DeviceCreationDescription& desc);
@@ -138,56 +130,80 @@ class MIZU_RENDER_CORE_API Device
     virtual void prepare_frame(uint32_t frame_in_flight_idx) = 0;
     virtual void wait_idle() const = 0;
 
+    void collect_garbage();
+
     virtual Queue& get_queue(CommandBufferType type) const = 0;
     virtual Queue& get_sparse_queue() const = 0;
 
-    // Creation functions
+    // Resources
 
-    virtual std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        const MemoryPlacement& placement) const = 0;
-    virtual std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-        const = 0;
+    virtual BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) = 0;
+    virtual ImageHandle create_image(const ImageDescription& desc, ResourceMemory memory) = 0;
 
-    virtual std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const = 0;
-    virtual std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const = 0;
+    virtual BufferHandle create_sparse_buffer(const BufferDescription& desc) = 0;
+    virtual ImageHandle create_sparse_image(const ImageDescription& desc) = 0;
 
-    std::shared_ptr<BufferResource> create_buffer(
-        const BufferDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal) const;
-    std::shared_ptr<ImageResource> create_image(
-        const ImageDescription& desc,
-        HeapDomain domain = HeapDomain::DeviceLocal) const;
+    BufferHandle create_buffer(const BufferDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
+    ImageHandle create_image(const ImageDescription& desc, HeapDomain domain = HeapDomain::DeviceLocal);
 
-    virtual std::shared_ptr<AccelerationStructure> create_acceleration_structure(
-        const AccelerationStructureDescription& desc) const = 0;
+    virtual AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) = 0;
 
-    virtual std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const = 0;
-    virtual std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const = 0;
-    virtual std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const = 0;
+    virtual CommandBufferHandle create_command_buffer(CommandBufferType type) = 0;
+    virtual ShaderHandle create_shader(const ShaderDescription& desc) = 0;
+    virtual SamplerHandle create_sampler(const SamplerStateDescription& desc) = 0;
 
-    virtual std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const = 0;
-    virtual std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const = 0;
-    virtual std::shared_ptr<Pipeline> create_pipeline(const RayTracingPipelineDescription& desc) const = 0;
+    virtual PipelineHandle create_pipeline(const GraphicsPipelineDescription& desc) = 0;
+    virtual PipelineHandle create_pipeline(const ComputePipelineDescription& desc) = 0;
+    virtual PipelineHandle create_pipeline(const RayTracingPipelineDescription& desc) = 0;
 
     virtual DescriptorSetLayoutHandle create_descriptor_set_layout(
         const DescriptorSetLayoutDescription& desc) const = 0;
     virtual PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const = 0;
 
-    std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+    DescriptorSetHandle allocate_descriptor_set(
         std::span<const DescriptorItem> layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const;
-    virtual std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+        uint32_t variable_count = 0);
+    virtual DescriptorSetHandle allocate_descriptor_set(
         DescriptorSetLayoutHandle layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const = 0;
+        uint32_t variable_count = 0) = 0;
 
-    virtual std::shared_ptr<Fence> create_fence(uint64_t initial_value = 0) const = 0;
+    virtual FenceHandle create_fence(uint64_t initial_value = 0) = 0;
 
-    virtual std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const = 0;
+    virtual SwapchainHandle create_swapchain(const SwapchainDescription& desc) = 0;
 
-    virtual std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const = 0;
+    virtual GpuHeapHandle create_gpu_heap(const GpuHeapDescription& desc) = 0;
+
+    template <typename T>
+    T& get(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to get an invalid handle");
+        return handle.m_pool->get(handle);
+    }
+
+    template <typename T>
+    const T& get(Handle<T> handle) const
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to get an invalid handle");
+        return handle.m_pool->get(handle);
+    }
+
+    // Goes through the RetireQueue to account for frames in flight
+    template <typename T>
+    void destroy(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to destroy an invalid handle");
+        handle.m_pool->destroy(handle);
+    }
+
+    // Does not go through the RetireQueue, destroys resource immediately
+    template <typename T>
+    void destroy_immediate(Handle<T> handle)
+    {
+        MIZU_ASSERT(handle.is_valid(), "Trying to destroy an invalid handle");
+        handle.m_pool->destroy_immediate(handle);
+    }
 
     // Memory
 
@@ -199,9 +215,10 @@ class MIZU_RENDER_CORE_API Device
     GpuAllocator& get_default_allocator() const;
 
   protected:
-    void destroy_default_allocator();
+    std::unique_ptr<GpuAllocator> m_default_allocator{};
+    RetireQueue m_retire_queue{};
 
-    std::unique_ptr<GpuAllocator> m_default_allocator;
+    RetireQueue::SyncPoints get_last_submitted_sync_points() const;
 };
 
 } // namespace Mizu

@@ -32,14 +32,12 @@ VulkanDescriptorSet::~VulkanDescriptorSet()
     switch (m_type)
     {
     case DescriptorSetAllocationType::Transient:
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-        m_manager.transient_descriptor_set_freed(this);
-#endif
         break;
     case DescriptorSetAllocationType::Persistent:
         m_manager.free_persistent(m_descriptor_set);
         break;
     case DescriptorSetAllocationType::Bindless:
+        m_manager.free_bindless(m_descriptor_set);
         break;
     }
 }
@@ -89,7 +87,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::TextureSrv: {
             const ImageResourceView& view = std::get<ImageResourceView>(w.value);
 
-            VulkanImageResource& native_image = static_cast<VulkanImageResource&>(*view.image);
+            VulkanImageResource& native_image = VulkanContext.device->get_resources().get(view.image);
             const VulkanImageResourceView native_view = native_image.as_srv(view.desc);
 
             VkDescriptorImageInfo image_info{};
@@ -104,7 +102,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::TextureUav: {
             const ImageResourceView& view = std::get<ImageResourceView>(w.value);
 
-            VulkanImageResource& native_image = static_cast<VulkanImageResource&>(*view.image);
+            VulkanImageResource& native_image = VulkanContext.device->get_resources().get(view.image);
             const VulkanImageResourceView native_view = native_image.as_uav(view.desc);
 
             VkDescriptorImageInfo image_info{};
@@ -123,7 +121,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
                 view.desc.offset,
                 VulkanContext.device->get_properties().alignments.min_raw_buffer_offset);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_srv(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};
@@ -143,7 +141,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
                 view.desc.offset,
                 VulkanContext.device->get_properties().alignments.min_raw_buffer_offset);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_uav(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};
@@ -157,7 +155,7 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::ConstantBuffer: {
             const BufferResourceView& view = std::get<BufferResourceView>(w.value);
 
-            VulkanBufferResource& native_buffer = static_cast<VulkanBufferResource&>(*view.buffer);
+            VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(view.buffer);
             const VulkanBufferResourceView native_view = native_buffer.as_cbv(view.desc);
 
             VkDescriptorBufferInfo buffer_info{};
@@ -169,8 +167,8 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
             break;
         }
         case ShaderResourceType::SamplerState: {
-            const std::shared_ptr<SamplerState>& sampler = std::get<std::shared_ptr<SamplerState>>(w.value);
-            const VulkanSamplerState& native_sampler = static_cast<const VulkanSamplerState&>(*sampler);
+            const SamplerHandle sampler = std::get<SamplerHandle>(w.value);
+            const VulkanSamplerState& native_sampler = VulkanContext.device->get_resources().get(sampler);
 
             VkDescriptorImageInfo sampler_info{};
             sampler_info.sampler = native_sampler.handle();
@@ -181,8 +179,8 @@ void VulkanDescriptorSet::update(std::span<const WriteDescriptor> writes, uint32
         case ShaderResourceType::AccelerationStructure: {
             const AccelerationStructureView& view = std::get<AccelerationStructureView>(w.value);
 
-            VulkanAccelerationStructure& native_accel_struct =
-                static_cast<VulkanAccelerationStructure&>(*view.accel_struct);
+            const VulkanAccelerationStructure& native_accel_struct =
+                VulkanContext.device->get_resources().get(view.accel_struct);
             const VulkanAccelerationStructureResourceView native_view = native_accel_struct.as_srv();
             acceleration_structure_handles.push_back(native_view.handle);
 
@@ -269,8 +267,6 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
 {
     MIZU_ASSERT(desc.num_transient_pools >= 1, "Minumum one transient pool is needed");
 
-    static constexpr uint32_t MAX_DESCRIPTOR_SETS = 100;
-
     for (uint32_t i = 0; i < desc.num_transient_pools; ++i)
     {
         VkDescriptorPoolCreateInfo transient_create_info{};
@@ -303,7 +299,8 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
         VkDescriptorPoolCreateInfo bindless_create_info{};
         bindless_create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         bindless_create_info.pNext = nullptr;
-        bindless_create_info.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+        bindless_create_info.flags =
+            VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
         bindless_create_info.maxSets = MAX_DESCRIPTOR_SETS;
         bindless_create_info.poolSizeCount = static_cast<uint32_t>(desc.bindless_pool_sizes.size());
         bindless_create_info.pPoolSizes = desc.bindless_pool_sizes.data();
@@ -311,13 +308,6 @@ VulkanDescriptorManager::VulkanDescriptorManager(const VulkanDescriptorManagerDe
         VK_CHECK(vkCreateDescriptorPool(
             VulkanContext.device->handle(), &bindless_create_info, nullptr, &m_bindless_descriptor_pool));
     }
-
-#if MIZU_DEBUG
-    for (uint32_t i = 0; i < m_transient_descriptor_pools.size(); ++i)
-    {
-        m_tracked_transient_resources.emplace_back();
-    }
-#endif
 }
 
 VulkanDescriptorManager::~VulkanDescriptorManager()
@@ -328,9 +318,11 @@ VulkanDescriptorManager::~VulkanDescriptorManager()
     vkDestroyDescriptorPool(VulkanContext.device->handle(), m_bindless_descriptor_pool, nullptr);
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
+VkDescriptorSet VulkanDescriptorManager::allocate_transient(DescriptorSetLayoutHandle layout)
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
+
+    const std::lock_guard lock(m_transient_mutex);
 
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -342,47 +334,29 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_transient(Descr
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    const auto vulkan_descriptor_set =
-        std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Transient);
-
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-    transient_descriptor_set_created(vulkan_descriptor_set.get());
-#endif
-
-    return vulkan_descriptor_set;
+    return descriptor_set;
 }
 
 void VulkanDescriptorManager::reset_transient(uint32_t pool_idx)
 {
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (!m_tracked_transient_resources.empty())
-    {
-        for (const VulkanDescriptorSet* ds : m_tracked_transient_resources[pool_idx])
-        {
-            MIZU_LOG_WARNING(
-                "Still living DescriptorSet reference with address '{}' when trying to reset the transient "
-                "descriptors, this could cause problems if the DescriptorSet is bound after this call.",
-                reinterpret_cast<uintptr_t>(ds));
-        }
-
-        m_tracked_transient_resources[pool_idx].clear();
-    }
-#endif
-
     MIZU_ASSERT(
         pool_idx < m_transient_descriptor_pools.size(),
         "Invalid pool idx {} when number of requested transient pools is {}",
         pool_idx,
         m_transient_descriptor_pools.size());
 
+    const std::lock_guard lock(m_transient_mutex);
+
     m_current_transient_pool_idx = pool_idx;
     VK_CHECK(vkResetDescriptorPool(
         VulkanContext.device->handle(), m_transient_descriptor_pools[m_current_transient_pool_idx], 0));
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
+VkDescriptorSet VulkanDescriptorManager::allocate_persistent(DescriptorSetLayoutHandle layout)
 {
     const VkDescriptorSetLayout descriptor_set_layout = VulkanContext.descriptor_set_layout_cache->get(layout);
+
+    const std::lock_guard lock(m_persistent_mutex);
 
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -394,17 +368,16 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_persistent(Desc
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    return std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Persistent);
+    return descriptor_set;
 }
 
-void VulkanDescriptorManager::free_persistent(VkDescriptorSet set) const
+void VulkanDescriptorManager::free_persistent(VkDescriptorSet set)
 {
+    const std::lock_guard lock(m_persistent_mutex);
     VK_CHECK(vkFreeDescriptorSets(VulkanContext.device->handle(), m_persistent_descriptor_pool, 1, &set));
 }
 
-std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
-    DescriptorSetLayoutHandle layout,
-    uint32_t variable_count)
+VkDescriptorSet VulkanDescriptorManager::allocate_bindless(DescriptorSetLayoutHandle layout, uint32_t variable_count)
 {
     MIZU_ASSERT(variable_count > 0, "Non-zero variable_count is required when allocating bindless");
 
@@ -416,6 +389,8 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
     variable_descriptor_count_allocate_info.descriptorSetCount = 1;
     variable_descriptor_count_allocate_info.pDescriptorCounts = &variable_count;
 
+    const std::lock_guard lock(m_bindless_mutex);
+
     VkDescriptorSetAllocateInfo allocate_info{};
     allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate_info.pNext = &variable_descriptor_count_allocate_info;
@@ -426,27 +401,13 @@ std::shared_ptr<DescriptorSet> VulkanDescriptorManager::allocate_bindless(
     VkDescriptorSet descriptor_set;
     VK_CHECK(vkAllocateDescriptorSets(VulkanContext.device->handle(), &allocate_info, &descriptor_set));
 
-    return std::make_shared<VulkanDescriptorSet>(descriptor_set, *this, DescriptorSetAllocationType::Bindless);
+    return descriptor_set;
 }
 
-#if MIZU_VULKAN_VALIDATIONS_ENABLED
-
-void VulkanDescriptorManager::transient_descriptor_set_created(VulkanDescriptorSet* descriptor_set)
+void VulkanDescriptorManager::free_bindless(VkDescriptorSet set)
 {
-    m_tracked_transient_resources[m_current_transient_pool_idx].insert(descriptor_set);
+    const std::lock_guard lock(m_bindless_mutex);
+    VK_CHECK(vkFreeDescriptorSets(VulkanContext.device->handle(), m_bindless_descriptor_pool, 1, &set));
 }
-
-void VulkanDescriptorManager::transient_descriptor_set_freed(VulkanDescriptorSet* descriptor_set)
-{
-    MIZU_ASSERT(
-        m_tracked_transient_resources[m_current_transient_pool_idx].contains(descriptor_set),
-        "Trying to free descriptor set that is not tracked with address '{}' and current transient pool '{}'",
-        reinterpret_cast<uintptr_t>(descriptor_set),
-        m_current_transient_pool_idx);
-
-    m_tracked_transient_resources[m_current_transient_pool_idx].erase(descriptor_set);
-}
-
-#endif
 
 } // namespace Mizu::Vulkan

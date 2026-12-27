@@ -4,7 +4,6 @@
 #include <array>
 #include <cstring>
 #include <imgui.h>
-#include <memory>
 #include <optional>
 #include <stack>
 #include <unordered_map>
@@ -68,15 +67,17 @@ class TexturePool
         const uint32_t bindless_slot = m_available_bindless_slots.top();
         m_available_bindless_slots.pop();
 
-        const TextureEntry entry{
-            .resource = g_render_device->create_image(desc),
-            .bindless_slot = bindless_slot,
-        };
+        const ImageHandle image = g_render_device->create_image(desc);
 
-        m_texture_entries_map.emplace(id, entry);
+        m_texture_entries_map.emplace(
+            id,
+            TextureEntry{
+                .resource = image,
+                .bindless_slot = bindless_slot,
+            });
 
         const std::array writes = {
-            WriteDescriptor::TextureSrv(0, ImageResourceView::create(entry.resource)),
+            WriteDescriptor::TextureSrv(0, ImageResourceView::create(image)),
         };
         m_textures_descriptor_set->update(writes, bindless_slot);
 
@@ -109,7 +110,6 @@ class TexturePool
         {
             if (--it->frames == 0)
             {
-                it->resource.reset();
                 m_available_bindless_slots.push(it->bindless_slot);
                 it = m_pending_releases.erase(it);
             }
@@ -122,16 +122,16 @@ class TexturePool
 
     uint32_t get_num_textures() const { return static_cast<uint32_t>(m_texture_entries_map.size()); }
 
-    ImageResource* get_texture(ImGuiTextureId id) const
+    ImageHandle get_texture(ImGuiTextureId id) const
     {
         const auto it = m_texture_entries_map.find(id);
         if (it == m_texture_entries_map.end())
         {
             MIZU_LOG_ERROR("Texture with id {} does not exist", id);
-            return nullptr;
+            return ImageHandle{};
         }
 
-        return it->second.resource.get();
+        return it->second.resource;
     }
 
     std::optional<uint32_t> get_bindless_slot(ImGuiTextureId id) const
@@ -146,23 +146,23 @@ class TexturePool
         return it->second.bindless_slot;
     }
 
-    std::shared_ptr<DescriptorSet> get_bindless_descriptor_set() const { return m_textures_descriptor_set; }
+    DescriptorSetHandle get_bindless_descriptor_set() const { return m_textures_descriptor_set; }
 
   private:
     struct TextureEntry
     {
-        std::shared_ptr<ImageResource> resource;
+        UniqueHandle<ImageResource> resource;
         uint32_t bindless_slot;
     };
 
     std::unordered_map<ImGuiTextureId, TextureEntry> m_texture_entries_map{};
 
     std::stack<uint32_t> m_available_bindless_slots{};
-    std::shared_ptr<DescriptorSet> m_textures_descriptor_set{};
+    UniqueHandle<DescriptorSet> m_textures_descriptor_set{};
 
     struct PendingRelease
     {
-        std::shared_ptr<ImageResource> resource;
+        UniqueHandle<ImageResource> resource;
         uint32_t bindless_slot;
         uint32_t frames;
     };
@@ -416,12 +416,12 @@ void ImGuiRenderModule::build_render_graph(
                 WriteDescriptor::SamplerState(0, sampler),
             };
 
-            const auto descriptor_set = g_render_device->allocate_descriptor_set(
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
                 ImGuiDrawLayout::get_layout(), DescriptorSetAllocationType::Transient);
             descriptor_set->update(writes);
 
-            command.bind_descriptor_set(*descriptor_set, 0);
-            command.bind_descriptor_set(*s_texture_pool->get_bindless_descriptor_set(), 1);
+            command.bind_descriptor_set(descriptor_set, 0);
+            command.bind_descriptor_set(s_texture_pool->get_bindless_descriptor_set(), 1);
 
             struct PushConstant
             {
@@ -435,7 +435,7 @@ void ImGuiRenderModule::build_render_graph(
                 });
 
                 command.draw_indirect(
-                    *frame_allocator.get_buffer(),
+                    frame_allocator.get_buffer(),
                     data.indirect_alloc.view.desc.offset,
                     static_cast<uint32_t>(m_draw_commands.size()),
                     sizeof(DrawIndirectCommand));
@@ -512,8 +512,8 @@ void ImGuiRenderModule::process_texture_ops(const ImGuiFrameSnapshot* snapshot)
             if (!s_texture_pool->create(op.texture_id, desc))
                 continue;
 
-            ImageResource* resource = s_texture_pool->get_texture(op.texture_id);
-            if (resource == nullptr)
+            const ImageHandle resource = s_texture_pool->get_texture(op.texture_id);
+            if (!resource.is_valid())
                 continue;
 
             m_pending_texture_ops.push_back({
@@ -524,8 +524,8 @@ void ImGuiRenderModule::process_texture_ops(const ImGuiFrameSnapshot* snapshot)
             break;
         }
         case ImGuiTextureOpKind::Update: {
-            ImageResource* resource = s_texture_pool->get_texture(op.texture_id);
-            if (resource == nullptr)
+            const ImageHandle resource = s_texture_pool->get_texture(op.texture_id);
+            if (!resource.is_valid())
                 continue;
 
             m_pending_texture_ops.push_back({
@@ -563,9 +563,9 @@ void ImGuiRenderModule::record_pending_texture_ops(CommandBuffer& command, Frame
     for (const PendingTextureOp& pending : m_pending_texture_ops)
     {
         const ImGuiTextureOp& op = pending.op;
-        ImageResource& image = *pending.resource;
+        const ImageHandle image = pending.resource;
 
-        const uint32_t format_size = get_image_format_size(image.get_format());
+        const uint32_t format_size = get_image_format_size(image->get_format());
         const uint64_t src_row_bytes = static_cast<uint64_t>(op.size.x) * format_size;
         const uint64_t row_pitch = math::align_up_pow2(src_row_bytes, row_pitch_alignment);
 
@@ -601,7 +601,7 @@ void ImGuiRenderModule::record_pending_texture_ops(CommandBuffer& command, Frame
             .image_extent = {op.size.x, op.size.y, 1},
         };
 
-        command.copy_buffer_to_image(*frame_allocator.get_buffer(), image, info);
+        command.copy_buffer_to_image(frame_allocator.get_buffer(), image, info);
 
         command.transition_resource(image, ImageResourceState::TransferDst, ImageResourceState::ShaderReadOnly);
     }

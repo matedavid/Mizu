@@ -36,18 +36,18 @@ static_assert(
 
 VulkanCommandBuffer::VulkanCommandBuffer(CommandBufferType type) : m_type(type)
 {
-    m_command_buffer = VulkanContext.device->allocate_command_buffer(m_type);
-    MIZU_ASSERT(m_command_buffer != VK_NULL_HANDLE, "Error allocating command buffers");
+    m_allocation = VulkanContext.device->allocate_command_buffer(m_type);
+    m_command_buffer = m_allocation.command_buffer;
 }
 
 VulkanCommandBuffer::~VulkanCommandBuffer()
 {
-    VulkanContext.device->free_command_buffer(m_command_buffer, m_type);
+    VulkanContext.device->free_command_buffer(m_allocation, m_type);
 }
 
 void VulkanCommandBuffer::begin()
 {
-    VK_CHECK(vkResetCommandBuffer(m_command_buffer, 0));
+    VK_CHECK(vkResetCommandPool(VulkanContext.device->handle(), m_allocation.command_pool, 0));
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
@@ -67,6 +67,8 @@ void VulkanCommandBuffer::begin()
 
 void VulkanCommandBuffer::end()
 {
+    m_bound_pipeline = {};
+
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     m_debug_bound_vertex_buffer = {};
     m_debug_bound_index_buffer = {};
@@ -79,17 +81,18 @@ void VulkanCommandBuffer::end()
     VK_CHECK(vkEndCommandBuffer(m_command_buffer));
 }
 
-void VulkanCommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_set, uint32_t set)
+void VulkanCommandBuffer::bind_descriptor_set(DescriptorSetHandle descriptor_set, uint32_t set)
 {
-    MIZU_ASSERT(m_bound_pipeline != nullptr, "Can't bind resource group because no pipeline has been bound");
+    MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't bind resource group because no pipeline has been bound");
 
-    const VulkanDescriptorSet& native_descriptor_set = static_cast<const VulkanDescriptorSet&>(descriptor_set);
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    const VulkanDescriptorSet& native_descriptor_set = VulkanContext.device->get_resources().get(descriptor_set);
 
     VkDescriptorSet native_set = native_descriptor_set.handle();
     vkCmdBindDescriptorSets(
         m_command_buffer,
-        VulkanPipeline::get_vulkan_pipeline_bind_point(m_bound_pipeline->get_pipeline_type()),
-        m_bound_pipeline->get_pipeline_layout(),
+        VulkanPipeline::get_vulkan_pipeline_bind_point(native_pipeline.get_pipeline_type()),
+        native_pipeline.get_pipeline_layout(),
         set,
         1,
         &native_set,
@@ -99,9 +102,10 @@ void VulkanCommandBuffer::bind_descriptor_set(const DescriptorSet& descriptor_se
 
 void VulkanCommandBuffer::push_constant(uint32_t size, const void* data) const
 {
-    MIZU_ASSERT(m_bound_pipeline != nullptr, "Can't push constant when no pipeline has been bound");
+    MIZU_ASSERT(m_bound_pipeline.is_valid(), "Can't push constant when no pipeline has been bound");
 
-    const std::optional<PushConstantItem> constant_info_opt = m_bound_pipeline->get_push_constant_info();
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    const std::optional<PushConstantItem> constant_info_opt = native_pipeline.get_push_constant_info();
     MIZU_ASSERT(constant_info_opt.has_value(), "Bound pipeline does not have a push constant");
 
     const PushConstantItem& constant_info = *constant_info_opt;
@@ -112,7 +116,7 @@ void VulkanCommandBuffer::push_constant(uint32_t size, const void* data) const
     //     constant_info.size);
 
     const VkShaderStageFlags vk_stage_flags = VulkanShader::get_vulkan_shader_stage_bits(constant_info.stage);
-    vkCmdPushConstants(m_command_buffer, m_bound_pipeline->get_pipeline_layout(), vk_stage_flags, 0, size, data);
+    vkCmdPushConstants(m_command_buffer, native_pipeline.get_pipeline_layout(), vk_stage_flags, 0, size, data);
 }
 
 void VulkanCommandBuffer::begin_render_pass(const RenderPassInfo& info)
@@ -128,9 +132,9 @@ void VulkanCommandBuffer::begin_render_pass(const RenderPassInfo& info)
     for (const FramebufferAttachment& attachment : info.color_attachments)
     {
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        VulkanImageResource& native_rtv_image = static_cast<VulkanImageResource&>(*rtv.image);
+        VulkanImageResource& native_rtv_image = VulkanContext.device->get_resources().get(rtv.image);
 
         const VulkanImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc);
         MIZU_ASSERT(!is_depth_format(internal_rtv.format), "Can't use a rtv with a depth format as a color attachment");
@@ -157,9 +161,9 @@ void VulkanCommandBuffer::begin_render_pass(const RenderPassInfo& info)
         const FramebufferAttachment& attachment = *info.depth_stencil_attachment;
 
         const ImageResourceView& rtv = attachment.rtv;
-        MIZU_ASSERT(rtv.image != nullptr, "Invalid image in rtv");
+        MIZU_ASSERT(rtv.image.is_valid(), "Invalid image in rtv");
 
-        VulkanImageResource& native_rtv_image = static_cast<VulkanImageResource&>(*rtv.image);
+        VulkanImageResource& native_rtv_image = VulkanContext.device->get_resources().get(rtv.image);
 
         const VulkanImageResourceView internal_rtv = native_rtv_image.as_rtv(rtv.desc);
         MIZU_ASSERT(
@@ -235,7 +239,7 @@ void VulkanCommandBuffer::set_scissor(const Scissor& scissor)
     vkCmdSetScissor(m_command_buffer, 0, 1, &vk_scissor);
 }
 
-void VulkanCommandBuffer::bind_pipeline(std::shared_ptr<Pipeline> pipeline)
+void VulkanCommandBuffer::bind_pipeline(PipelineHandle pipeline)
 {
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
     if (m_render_pass_active)
@@ -252,18 +256,19 @@ void VulkanCommandBuffer::bind_pipeline(std::shared_ptr<Pipeline> pipeline)
     }
 #endif
 
-    m_bound_pipeline = std::static_pointer_cast<VulkanPipeline>(pipeline);
+    m_bound_pipeline = pipeline;
 
-    const VkPipeline handle = m_bound_pipeline->handle();
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    const VkPipeline handle = native_pipeline.handle();
     const VkPipelineBindPoint bind_point =
-        VulkanPipeline::get_vulkan_pipeline_bind_point(m_bound_pipeline->get_pipeline_type());
+        VulkanPipeline::get_vulkan_pipeline_bind_point(native_pipeline.get_pipeline_type());
 
     vkCmdBindPipeline(m_command_buffer, bind_point, handle);
 }
 
-void VulkanCommandBuffer::bind_vertex_buffer(const BufferResource& vertex_buffer, uint64_t offset)
+void VulkanCommandBuffer::bind_vertex_buffer(BufferHandle vertex_buffer, uint64_t offset)
 {
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(vertex_buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(vertex_buffer);
     MIZU_ASSERT(
         native_buffer.get_usage() & BufferUsageBits::VertexBuffer,
         "Can't bind a vertex buffer that doesn't have the VertexBuffer usage flag");
@@ -294,12 +299,9 @@ void VulkanCommandBuffer::bind_vertex_buffer(const BufferResource& vertex_buffer
         m_command_buffer, 0, static_cast<uint32_t>(vertex_buffers.size()), vertex_buffers.data(), offsets);
 }
 
-void VulkanCommandBuffer::bind_index_buffer(
-    const BufferResource& index_buffer,
-    IndexBufferFormat format,
-    uint64_t offset)
+void VulkanCommandBuffer::bind_index_buffer(BufferHandle index_buffer, IndexBufferFormat format, uint64_t offset)
 {
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(index_buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(index_buffer);
     MIZU_ASSERT(
         native_buffer.get_usage() & BufferUsageBits::IndexBuffer,
         "Can't bind an index buffer that doesn't have the IndexBuffer usage flag");
@@ -352,11 +354,12 @@ void VulkanCommandBuffer::draw(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw because no vertex buffer has been bound");
 
@@ -386,7 +389,7 @@ void VulkanCommandBuffer::draw_indexed(
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
@@ -404,7 +407,8 @@ void VulkanCommandBuffer::draw_indexed(
         first_index,
         m_debug_bound_index_buffer.index_count);
 
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
         MIZU_ASSERT(
@@ -419,19 +423,17 @@ void VulkanCommandBuffer::draw_indexed(
         m_command_buffer, index_count, instance_count, first_index, static_cast<int32_t>(first_vertex), first_instance);
 }
 
-void VulkanCommandBuffer::draw_indirect(
-    const BufferResource& buffer,
-    uint64_t offset,
-    uint32_t draw_count,
-    uint32_t stride) const
+void VulkanCommandBuffer::draw_indirect(BufferHandle buffer, uint64_t offset, uint32_t draw_count, uint32_t stride)
+    const
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indirect because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indirect because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(
             m_debug_bound_vertex_buffer.is_bound, "Can't draw_indirect because no vertex buffer has been bound");
@@ -443,27 +445,28 @@ void VulkanCommandBuffer::draw_indirect(
     MIZU_ASSERT(offset % 4 == 0, "offset must be a multiple of 4");
 #endif
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
     // `offset` points at a DrawIndirectCommand, skip the leading draw_index to reach the native arguments
     vkCmdDrawIndirect(m_command_buffer, native_buffer.handle(), offset + DRAW_INDIRECT_ARGS_OFFSET, draw_count, stride);
 }
 
 void VulkanCommandBuffer::draw_indirect_count(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
-    const BufferResource& count_buffer,
+    BufferHandle count_buffer,
     uint64_t count_buffer_offset,
     uint32_t max_draw_count,
     uint32_t stride) const
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indirect_count because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indirect_count because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(
             m_debug_bound_vertex_buffer.is_bound, "Can't draw_indirect_count because no vertex buffer has been bound");
@@ -476,8 +479,8 @@ void VulkanCommandBuffer::draw_indirect_count(
     MIZU_ASSERT(count_buffer_offset % 4 == 0, "count_buffer_offset must be a multiple of 4");
 #endif
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
-    const VulkanBufferResource& native_count_buffer = static_cast<const VulkanBufferResource&>(count_buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
+    const VulkanBufferResource& native_count_buffer = VulkanContext.device->get_resources().get(count_buffer);
 
     // `offset` points at a DrawIndirectCommand, skip the leading draw_index to reach the native arguments
     vkCmdDrawIndirectCount(
@@ -491,18 +494,19 @@ void VulkanCommandBuffer::draw_indirect_count(
 }
 
 void VulkanCommandBuffer::draw_indexed_indirect(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
     uint32_t draw_count,
     uint32_t stride) const
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed_indirect because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed_indirect because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
     }
@@ -514,7 +518,7 @@ void VulkanCommandBuffer::draw_indexed_indirect(
     MIZU_ASSERT(offset % 4 == 0, "offset must be a multiple of 4");
 #endif
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
     // `offset` points at a DrawIndexedIndirectCommand, skip the leading draw_index to reach the native arguments
     vkCmdDrawIndexedIndirect(
@@ -522,20 +526,21 @@ void VulkanCommandBuffer::draw_indexed_indirect(
 }
 
 void VulkanCommandBuffer::draw_indexed_indirect_count(
-    const BufferResource& buffer,
+    BufferHandle buffer,
     uint64_t offset,
-    const BufferResource& count_buffer,
+    BufferHandle count_buffer,
     uint64_t count_buffer_offset,
     uint32_t max_draw_count,
     uint32_t stride) const
 {
     MIZU_ASSERT(m_render_pass_active, "Can't draw_indexed_indirect_count because no RenderPass is active");
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Graphics,
         "Can't draw_indexed_indirect_count because no graphics pipeline has been bound");
 
 #if MIZU_VULKAN_VALIDATIONS_ENABLED
-    if (m_bound_pipeline->has_vertex_input())
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    if (native_pipeline.has_vertex_input())
     {
         MIZU_ASSERT(m_debug_bound_vertex_buffer.is_bound, "Can't draw_indexed because no vertex buffer has been bound");
     }
@@ -548,8 +553,8 @@ void VulkanCommandBuffer::draw_indexed_indirect_count(
     MIZU_ASSERT(count_buffer_offset % 4 == 0, "count_buffer_offset must be a multiple of 4");
 #endif
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
-    const VulkanBufferResource& native_count_buffer = static_cast<const VulkanBufferResource&>(count_buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
+    const VulkanBufferResource& native_count_buffer = VulkanContext.device->get_resources().get(count_buffer);
 
     // `offset` points at a DrawIndexedIndirectCommand, skip the leading draw_index to reach the native arguments
     vkCmdDrawIndexedIndirectCount(
@@ -565,7 +570,7 @@ void VulkanCommandBuffer::draw_indexed_indirect_count(
 void VulkanCommandBuffer::dispatch(glm::uvec3 group_count) const
 {
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::Compute,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::Compute,
         "Can't draw_indexed_instance because no compute pipeline has been bound");
 
     vkCmdDispatch(m_command_buffer, group_count.x, group_count.y, group_count.z);
@@ -574,13 +579,14 @@ void VulkanCommandBuffer::dispatch(glm::uvec3 group_count) const
 void VulkanCommandBuffer::trace_rays(glm::uvec3 dimensions) const
 {
     MIZU_ASSERT(
-        m_bound_pipeline != nullptr && m_bound_pipeline->get_pipeline_type() == PipelineType::RayTracing,
+        m_bound_pipeline.is_valid() && m_bound_pipeline->get_pipeline_type() == PipelineType::RayTracing,
         "Can't draw_indexed_instance because no ray tracing pipeline has been bound");
 
-    const VkStridedDeviceAddressRegionKHR& raygen_region = m_bound_pipeline->get_ray_generation_region();
-    const VkStridedDeviceAddressRegionKHR& miss_region = m_bound_pipeline->get_miss_region();
-    const VkStridedDeviceAddressRegionKHR& hit_region = m_bound_pipeline->get_hit_region();
-    const VkStridedDeviceAddressRegionKHR& call_region = m_bound_pipeline->get_call_region();
+    const VulkanPipeline& native_pipeline = VulkanContext.device->get_resources().get(m_bound_pipeline);
+    const VkStridedDeviceAddressRegionKHR& raygen_region = native_pipeline.get_ray_generation_region();
+    const VkStridedDeviceAddressRegionKHR& miss_region = native_pipeline.get_miss_region();
+    const VkStridedDeviceAddressRegionKHR& hit_region = native_pipeline.get_hit_region();
+    const VkStridedDeviceAddressRegionKHR& call_region = native_pipeline.get_call_region();
 
     vkCmdTraceRaysKHR(
         m_command_buffer,
@@ -615,7 +621,7 @@ static std::optional<VkBufferMemoryBarrier2> get_vulkan_memory_barrier(
     // memory dependency, so that writes performed in the old state are visible to the accesses in the new state.
     // Release and acquire modes additionally carry the queue family ownership transfer.
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(info.buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(info.buffer);
 
     const uint32_t src_queue_family = get_vulkan_transition_queue_family_index(info.src_queue_family);
     const uint32_t dst_queue_family = get_vulkan_transition_queue_family_index(info.dst_queue_family);
@@ -720,7 +726,7 @@ static std::optional<VkImageMemoryBarrier2> get_vulkan_memory_barrier(
         return std::nullopt;
     }
 
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(info.image);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(info.image);
 
     const VkImageLayout old_layout = get_vulkan_image_resource_state(info.old_state);
     const VkImageLayout new_layout = get_vulkan_image_resource_state(info.new_state);
@@ -852,7 +858,7 @@ static std::optional<VkBufferMemoryBarrier2> get_vulkan_memory_barrier(
         return std::nullopt;
     }
 
-    const VulkanAccelerationStructure& native_as = static_cast<const VulkanAccelerationStructure&>(info.accel_struct);
+    const VulkanAccelerationStructure& native_as = VulkanContext.device->get_resources().get(info.accel_struct);
 
     const auto get_vulkan_access_mask = [](AccelerationStructureResourceState state) -> VkAccessFlags2 {
         switch (state)
@@ -907,7 +913,7 @@ static std::optional<VkBufferMemoryBarrier2> get_vulkan_memory_barrier(
     memory_barrier.dstAccessMask = dst_access_mask;
     memory_barrier.srcQueueFamilyIndex = src_queue_family;
     memory_barrier.dstQueueFamilyIndex = dst_queue_family;
-    memory_barrier.buffer = native_as.get_as_buffer()->handle();
+    memory_barrier.buffer = VulkanContext.device->get_resources().get(native_as.get_as_buffer()).handle();
     memory_barrier.offset = 0;
     memory_barrier.size = VK_WHOLE_SIZE;
 
@@ -1047,16 +1053,16 @@ static VkImageSubresourceLayers get_vulkan_image_subresource_layers(
 }
 
 void VulkanCommandBuffer::copy_buffer_to_buffer(
-    const BufferResource& source,
-    const BufferResource& dest,
+    BufferHandle source,
+    BufferHandle dest,
     const CopyBufferToBufferInfo& info) const
 {
     MIZU_ASSERT(info.size > 0, "Size of data to copy must be greater than 0");
-    MIZU_ASSERT(info.src_offset + info.size <= source.get_size(), "Source offset and size exceed buffer size");
-    MIZU_ASSERT(info.dst_offset + info.size <= dest.get_size(), "Destination offset and size exceed buffer size");
+    MIZU_ASSERT(info.src_offset + info.size <= source->get_size(), "Source offset and size exceed buffer size");
+    MIZU_ASSERT(info.dst_offset + info.size <= dest->get_size(), "Destination offset and size exceed buffer size");
 
-    const VulkanBufferResource& native_source = static_cast<const VulkanBufferResource&>(source);
-    const VulkanBufferResource& native_dest = static_cast<const VulkanBufferResource&>(dest);
+    const VulkanBufferResource& native_source = VulkanContext.device->get_resources().get(source);
+    const VulkanBufferResource& native_dest = VulkanContext.device->get_resources().get(dest);
 
     VkBufferCopy copy{};
     copy.srcOffset = info.src_offset;
@@ -1066,13 +1072,11 @@ void VulkanCommandBuffer::copy_buffer_to_buffer(
     vkCmdCopyBuffer(m_command_buffer, native_source.handle(), native_dest.handle(), 1, &copy);
 }
 
-void VulkanCommandBuffer::copy_image_to_image(
-    const ImageResource& source,
-    const ImageResource& dest,
-    const CopyImageToImageInfo& info) const
+void VulkanCommandBuffer::copy_image_to_image(ImageHandle source, ImageHandle dest, const CopyImageToImageInfo& info)
+    const
 {
-    const VulkanImageResource& native_source = static_cast<const VulkanImageResource&>(source);
-    const VulkanImageResource& native_dest = static_cast<const VulkanImageResource&>(dest);
+    const VulkanImageResource& native_source = VulkanContext.device->get_resources().get(source);
+    const VulkanImageResource& native_dest = VulkanContext.device->get_resources().get(dest);
 
     const VkOffset3D src_offset{
         .x = static_cast<int32_t>(info.source_offset.x),
@@ -1110,14 +1114,14 @@ void VulkanCommandBuffer::copy_image_to_image(
 }
 
 void VulkanCommandBuffer::copy_buffer_to_image(
-    const BufferResource& buffer,
-    const ImageResource& image,
+    BufferHandle buffer,
+    ImageHandle image,
     const CopyBufferToImageInfo& info) const
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(image);
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(image);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
-    MIZU_ASSERT(info.buffer_offset <= buffer.get_size(), "Buffer offset exceeds buffer size");
+    MIZU_ASSERT(info.buffer_offset <= buffer->get_size(), "Buffer offset exceeds buffer size");
 
     const VkOffset3D image_offset{
         .x = static_cast<int32_t>(info.image_offset.x),
@@ -1179,42 +1183,43 @@ void VulkanCommandBuffer::copy_buffer_to_image(
 }
 
 void VulkanCommandBuffer::copy_image_to_buffer(
-    const ImageResource& image,
-    const BufferResource& buffer,
+    ImageHandle image,
+    BufferHandle buffer,
     const CopyImageToBufferInfo& info) const
 {
-    const VulkanImageResource& native_image = static_cast<const VulkanImageResource&>(image);
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
+    const VulkanImageResource& native_image = VulkanContext.device->get_resources().get(image);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
-    MIZU_ASSERT(info.buffer_offset <= buffer.get_size(), "Buffer offset exceeds buffer size");
+    MIZU_ASSERT(info.buffer_offset <= buffer->get_size(), "Buffer offset exceeds buffer size");
 
     uint32_t mip_level = info.image_subresource_layers.mip_level;
     uint32_t base_array_layer = info.image_subresource_layers.base_array_layer;
     uint32_t layer_count = info.image_subresource_layers.layer_count;
 
-    if (mip_level >= image.get_num_mips())
+    if (mip_level >= native_image.get_num_mips())
     {
-        MIZU_LOG_ERROR("Requested mip level {} exceeds number of mips {} in image", mip_level, image.get_num_mips());
-        mip_level = image.get_num_mips() - 1;
+        MIZU_LOG_ERROR(
+            "Requested mip level {} exceeds number of mips {} in image", mip_level, native_image.get_num_mips());
+        mip_level = native_image.get_num_mips() - 1;
     }
 
-    if (base_array_layer >= image.get_num_layers())
+    if (base_array_layer >= native_image.get_num_layers())
     {
         MIZU_LOG_ERROR(
             "Requested base array layer {} exceeds number of layers {} in image",
             base_array_layer,
-            image.get_num_layers());
-        base_array_layer = image.get_num_layers() - 1;
+            native_image.get_num_layers());
+        base_array_layer = native_image.get_num_layers() - 1;
     }
 
-    if (layer_count == 0 || (base_array_layer + layer_count > image.get_num_layers()))
+    if (layer_count == 0 || (base_array_layer + layer_count > native_image.get_num_layers()))
     {
         MIZU_LOG_ERROR(
             "Requested layer count {} with base array layer {} exceeds number of layers {} in image",
             layer_count,
             base_array_layer,
-            image.get_num_layers());
-        layer_count = image.get_num_layers() - base_array_layer;
+            native_image.get_num_layers());
+        layer_count = native_image.get_num_layers() - base_array_layer;
     }
 
     const VkOffset3D image_offset{
@@ -1277,12 +1282,12 @@ void VulkanCommandBuffer::copy_image_to_buffer(
         &region);
 }
 
-void VulkanCommandBuffer::build_blas(const AccelerationStructure& blas, const BufferResource& scratch_buffer) const
+void VulkanCommandBuffer::build_blas(AccelerationStructureHandle blas, BufferHandle scratch_buffer) const
 {
-    MIZU_ASSERT(blas.get_type() == AccelerationStructureType::BottomLevel, "Acceleration structure is not BLAS");
+    MIZU_ASSERT(blas->get_type() == AccelerationStructureType::BottomLevel, "Acceleration structure is not BLAS");
 
-    const VulkanAccelerationStructure& native_blas = static_cast<const VulkanAccelerationStructure&>(blas);
-    const VulkanBufferResource& native_scratch_buffer = static_cast<const VulkanBufferResource&>(scratch_buffer);
+    const VulkanAccelerationStructure& native_blas = VulkanContext.device->get_resources().get(blas);
+    const VulkanBufferResource& native_scratch_buffer = VulkanContext.device->get_resources().get(scratch_buffer);
 
     const VkAccelerationStructureGeometryKHR geometry = native_blas.get_geometry();
     const VkAccelerationStructureBuildRangeInfoKHR& build_range_info = native_blas.get_build_range_info();
@@ -1303,17 +1308,17 @@ void VulkanCommandBuffer::build_blas(const AccelerationStructure& blas, const Bu
 
 static void build_tlas_internal(
     VkCommandBuffer command,
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view,
     VkBuildAccelerationStructureModeKHR build_mode)
 {
-    MIZU_ASSERT(tlas.get_type() == AccelerationStructureType::TopLevel, "Acceleration structure is not TLAS");
+    MIZU_ASSERT(tlas->get_type() == AccelerationStructureType::TopLevel, "Acceleration structure is not TLAS");
 
-    const VulkanAccelerationStructure& native_tlas = static_cast<const VulkanAccelerationStructure&>(tlas);
-    const VulkanBufferResource& native_instances = static_cast<const VulkanBufferResource&>(*instances_view.buffer);
-    const VulkanBufferResource& native_scratch = static_cast<const VulkanBufferResource&>(*scratch_view.buffer);
+    const VulkanAccelerationStructure& native_tlas = VulkanContext.device->get_resources().get(tlas);
+    const VulkanBufferResource& native_instances = VulkanContext.device->get_resources().get(instances_view.buffer);
+    const VulkanBufferResource& native_scratch = VulkanContext.device->get_resources().get(scratch_view.buffer);
 
     VkAccelerationStructureGeometryKHR geometry = native_tlas.get_geometry();
     const VkAccelerationStructureBuildRangeInfoKHR& build_range_info = native_tlas.get_build_range_info();
@@ -1348,7 +1353,7 @@ static void build_tlas_internal(
     for (uint32_t i = 0; i < instances.size(); ++i)
     {
         const AccelerationStructureInstanceData& data = instances[i];
-        MIZU_ASSERT(data.blas != nullptr, "Blas at index {} is nullptr", i);
+        MIZU_ASSERT(data.blas.is_valid(), "Blas at index {} is invalid", i);
 
         VkTransformMatrixKHR vk_transform{};
         for (int32_t r = 0; r < 3; ++r)
@@ -1359,7 +1364,7 @@ static void build_tlas_internal(
             }
         }
 
-        const VulkanAccelerationStructure& native_blas = static_cast<const VulkanAccelerationStructure&>(*data.blas);
+        const VulkanAccelerationStructure& native_blas = VulkanContext.device->get_resources().get(data.blas);
         const VkDeviceAddress blas_address = get_device_address(native_blas.handle());
 
         VkAccelerationStructureInstanceKHR instance_data{};
@@ -1384,7 +1389,7 @@ static void build_tlas_internal(
 }
 
 void VulkanCommandBuffer::build_tlas(
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view) const
@@ -1399,7 +1404,7 @@ void VulkanCommandBuffer::build_tlas(
 }
 
 void VulkanCommandBuffer::update_tlas(
-    const AccelerationStructure& tlas,
+    AccelerationStructureHandle tlas,
     std::span<AccelerationStructureInstanceData> instances,
     const BufferResourceView& instances_view,
     const BufferResourceView& scratch_view) const
@@ -1413,28 +1418,28 @@ void VulkanCommandBuffer::update_tlas(
         VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR);
 }
 
-void VulkanCommandBuffer::fill_buffer(const BufferResource& buffer, uint64_t size, uint64_t offset, uint32_t data) const
+void VulkanCommandBuffer::fill_buffer(BufferHandle buffer, uint64_t size, uint64_t offset, uint32_t data) const
 {
     MIZU_ASSERT(!m_render_pass_active, "Can't call fill_buffer when a render pass is active");
 
     MIZU_ASSERT(
-        offset + size <= buffer.get_size(),
+        offset + size <= buffer->get_size(),
         "offset + size ({}) is larger than the buffer total size ({}))",
         offset + size,
-        buffer.get_size());
+        buffer->get_size());
     MIZU_ASSERT(size > 0, "Size must be greater than 0");
     MIZU_ASSERT(offset % 4 == 0, "Offset must be a multiple of 4");
     MIZU_ASSERT(size % 4 == 0, "Size must be a multiple of 4");
 
     MIZU_ASSERT(
-        buffer.get_usage() & BufferUsageBits::TransferDst,
+        buffer->get_usage() & BufferUsageBits::TransferDst,
         "Buffer must have been created with BufferUsageBits::TransferDst usage");
     // Not required by the api, but required to keep same api between dx12 and vulkan
     MIZU_ASSERT(
-        buffer.get_usage() & BufferUsageBits::UnorderedAccess,
+        buffer->get_usage() & BufferUsageBits::UnorderedAccess,
         "Buffer must have been created with BufferUsageBits::UnorderedAccess usage");
 
-    const VulkanBufferResource& native_buffer = static_cast<const VulkanBufferResource&>(buffer);
+    const VulkanBufferResource& native_buffer = VulkanContext.device->get_resources().get(buffer);
 
     CommandBuffer::transition_resource(
         buffer, BufferResourceState::UnorderedAccess, BufferResourceState::TransferDst, size, offset);

@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 
+#include "render_core/rhi/handle.h"
 #include "render_core/rhi/image_resource.h"
 #include "render_core/rhi/synchronization.h"
 
@@ -43,10 +44,12 @@ class Swapchain
 
     virtual std::optional<SyncPoint> acquire_next_image() = 0;
     virtual void present(const SyncPoint& rendering_done) = 0;
-    virtual std::shared_ptr<ImageResource> get_image(uint32_t idx) const = 0;
+    virtual ImageHandle get_image(uint32_t idx) const = 0;
 
     virtual uint32_t get_num_images() const = 0;
     virtual uint32_t get_current_image_idx() const = 0;
 };
+
+using SwapchainHandle = Handle<Swapchain>;
 
 } // namespace Mizu

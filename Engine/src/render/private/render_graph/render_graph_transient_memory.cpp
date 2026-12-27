@@ -16,13 +16,13 @@ RenderGraphTransientMemory::RenderGraphTransientMemory(std::string name) : m_nam
 
 bool RenderGraphTransientMemory::needs_recreate(MemoryTypeId memory_type, uint64_t size) const
 {
-    return m_heap == nullptr || m_heap->get_memory_type() != memory_type || m_heap->get_size() < size;
+    return !m_heap.is_valid() || m_heap->get_memory_type() != memory_type || m_heap->get_size() < size;
 }
 
-GpuHeap& RenderGraphTransientMemory::recreate(MemoryTypeId memory_type, uint64_t size)
+void RenderGraphTransientMemory::recreate(MemoryTypeId memory_type, uint64_t size)
 {
     uint64_t new_size = size;
-    if (m_heap != nullptr && m_heap->get_memory_type() == memory_type)
+    if (m_heap.is_valid() && m_heap->get_memory_type() == memory_type)
         new_size = std::max(size, m_heap->get_size() + m_heap->get_size() / 2);
 
     GpuHeapDescription heap_desc{};
@@ -32,8 +32,6 @@ GpuHeap& RenderGraphTransientMemory::recreate(MemoryTypeId memory_type, uint64_t
     heap_desc.name = m_name;
 
     m_heap = g_render_device->create_gpu_heap(heap_desc);
-
-    return *m_heap;
 }
 
 } // namespace Mizu

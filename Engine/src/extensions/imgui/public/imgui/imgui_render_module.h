@@ -64,7 +64,7 @@ class MIZU_IMGUI_RENDER_API ImGuiRenderModule : public IRenderModule, public ImG
 
     struct PendingTextureOp
     {
-        ImageResource* resource = nullptr;
+        ImageHandle resource{};
         ImGuiTextureOp op{};
     };
 

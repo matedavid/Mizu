@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <mutex>
 #include <span>
 #include <vector>
@@ -12,8 +11,6 @@
 
 namespace Mizu::Vulkan
 {
-
-class VulkanFence;
 
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(VkSemaphore semaphore, uint64_t value);
 VkSemaphoreSubmitInfo vulkan_semaphore_submit_info(const SyncPoint& point);
@@ -27,7 +24,7 @@ class VulkanQueue : public Queue
     CommandBufferType get_type() const override { return m_type; }
 
     using Queue::submit;
-    SyncPoint submit(std::span<CommandBuffer*> command_buffers, const SubmitInfo& info) override;
+    SyncPoint submit(std::span<const CommandBufferHandle> command_buffers, const SubmitInfo& info) override;
 
     SyncPoint bind_sparse(const SparseBindBatch& batch, const SubmitInfo& info) override;
 
@@ -55,7 +52,7 @@ class VulkanQueue : public Queue
     uint32_t m_family;
     CommandBufferType m_type;
 
-    std::unique_ptr<VulkanFence> m_fence;
+    UniqueHandle<Fence> m_fence;
     uint64_t m_last_value = 0;
 
     std::vector<VkSemaphoreSubmitInfo> m_pending_waits;

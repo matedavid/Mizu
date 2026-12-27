@@ -31,16 +31,20 @@ uint32_t get_dx12_memory_type_bits(const ImageDescription& desc)
 
 } // namespace
 
-Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, const MemoryPlacement& placement)
+Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
     , m_owns_resources(true)
 {
     const D3D12_RESOURCE_DESC1 resource_desc = get_dx12_resource_desc(m_description);
 
-    validate_placement(placement, get_dx12_image_memory_requirements(m_description), m_description.name);
+    init_memory_requirements();
 
-    const Dx12GpuHeap& native_heap = static_cast<const Dx12GpuHeap&>(*placement.heap);
+    const MemoryPlacement& placement = m_memory.get_placement();
+    validate_placement(placement, m_memory_requirements, m_description.name);
+
+    const Dx12GpuHeap& native_heap = Dx12Context.device->get_resources().get(placement.heap);
     DX12_CHECK(Dx12Context.device->handle()->CreatePlacedResource2(
         native_heap.handle(),
         placement.offset,
@@ -52,8 +56,6 @@ Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, const MemoryP
         IID_PPV_ARGS(&m_resource)));
 
     DX12_DEBUG_SET_RESOURCE_NAME(m_resource, m_description.name);
-
-    init_memory_requirements();
 }
 
 Dx12ImageResource::Dx12ImageResource(const ImageDescription& desc, SparseTag)
@@ -138,6 +140,8 @@ Dx12ImageResourceView Dx12ImageResource::as_rtv(const ImageResourceViewDescripti
         m_description.name);
 
     const ResourceViewKey key{.description = desc, .read_only = read_only};
+
+    const std::lock_guard lock(m_resource_views_mutex);
 
     const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())

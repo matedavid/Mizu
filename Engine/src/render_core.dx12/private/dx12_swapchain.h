@@ -7,9 +7,6 @@
 namespace Mizu::Dx12
 {
 
-// Forward declarations
-class Dx12ImageResource;
-
 class Dx12Swapchain : public Swapchain
 {
   public:
@@ -18,7 +15,7 @@ class Dx12Swapchain : public Swapchain
 
     std::optional<SyncPoint> acquire_next_image() override;
     void present(const SyncPoint& rendering_done) override;
-    std::shared_ptr<ImageResource> get_image(uint32_t idx) const override;
+    ImageHandle get_image(uint32_t idx) const override;
     uint32_t get_num_images() const override { return m_num_images; }
     uint32_t get_current_image_idx() const override { return m_swapchain->GetCurrentBackBufferIndex(); }
 
@@ -31,7 +28,7 @@ class Dx12Swapchain : public Swapchain
     uint32_t m_num_images = 0;
     bool m_allow_tearing = false;
 
-    std::vector<std::shared_ptr<Dx12ImageResource>> m_images;
+    std::vector<UniqueHandle<ImageResource>> m_images;
 
     void create_swapchain();
     void retrieve_swapchain_images();

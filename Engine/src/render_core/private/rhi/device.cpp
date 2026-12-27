@@ -62,24 +62,42 @@ void Device::free()
     }
 }
 
-// Needed here so that we can instantiate m_default_allocator without including the types' header on the .h
-Device::Device() = default;
-
 Device::~Device()
 {
     MIZU_ASSERT(
         m_default_allocator == nullptr,
-        "The backend device must call destroy_default_allocator() before destroying the native device");
+        "The backend device must destroy the default allocator before destroying the native device");
+    MIZU_ASSERT(
+        m_retire_queue.empty(), "The backend device must flush the RetireQueue before destroying the native device");
 }
 
-std::shared_ptr<BufferResource> Device::create_buffer(const BufferDescription& desc, HeapDomain domain) const
+void Device::collect_garbage()
+{
+    m_retire_queue.close_batch();
+    m_retire_queue.collect(get_last_submitted_sync_points());
+}
+
+BufferHandle Device::create_buffer(const BufferDescription& desc, HeapDomain domain)
 {
     return get_default_allocator().create_buffer(desc, domain);
 }
 
-std::shared_ptr<ImageResource> Device::create_image(const ImageDescription& desc, HeapDomain domain) const
+ImageHandle Device::create_image(const ImageDescription& desc, HeapDomain domain)
 {
     return get_default_allocator().create_image(desc, domain);
+}
+
+DescriptorSetHandle Device::allocate_descriptor_set(
+    std::span<const DescriptorItem> layout,
+    DescriptorSetAllocationType type,
+    uint32_t variable_count)
+{
+    DescriptorSetLayoutDescription layout_desc{};
+    layout_desc.layout = layout;
+    layout_desc.vulkan_apply_binding_offsets = true;
+
+    const DescriptorSetLayoutHandle handle = create_descriptor_set_layout(layout_desc);
+    return allocate_descriptor_set(handle, type, variable_count);
 }
 
 GpuAllocator& Device::get_default_allocator() const
@@ -88,23 +106,14 @@ GpuAllocator& Device::get_default_allocator() const
     return *m_default_allocator;
 }
 
-void Device::destroy_default_allocator()
+RetireQueue::SyncPoints Device::get_last_submitted_sync_points() const
 {
-    m_default_allocator.reset();
-    m_default_allocator = nullptr;
-}
-
-std::shared_ptr<DescriptorSet> Device::allocate_descriptor_set(
-    std::span<const DescriptorItem> layout,
-    DescriptorSetAllocationType type,
-    uint32_t variable_count) const
-{
-    DescriptorSetLayoutDescription layout_desc{};
-    layout_desc.layout = layout;
-    layout_desc.vulkan_apply_binding_offsets = true;
-
-    const DescriptorSetLayoutHandle handle = create_descriptor_set_layout(layout_desc);
-    return allocate_descriptor_set(handle, type, variable_count);
+    return RetireQueue::SyncPoints{
+        get_queue(CommandBufferType::Graphics).get_last_submitted(),
+        get_queue(CommandBufferType::Compute).get_last_submitted(),
+        get_queue(CommandBufferType::Transfer).get_last_submitted(),
+        get_sparse_queue().get_last_submitted(),
+    };
 }
 
 } // namespace Mizu

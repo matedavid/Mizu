@@ -14,9 +14,10 @@
 namespace Mizu::Vulkan
 {
 
-VulkanImageResource::VulkanImageResource(const ImageDescription& desc, const MemoryPlacement& placement)
+VulkanImageResource::VulkanImageResource(const ImageDescription& desc, ResourceMemory memory)
     : m_sparse(false)
     , m_description(desc)
+    , m_memory(std::move(memory))
     , m_owns_resources(true)
 {
     QueueFamiliesArray queue_families;
@@ -26,9 +27,11 @@ VulkanImageResource::VulkanImageResource(const ImageDescription& desc, const Mem
     VK_DEBUG_SET_OBJECT_NAME(m_handle, VK_OBJECT_TYPE_IMAGE, m_description.name);
 
     init_memory_requirements();
+
+    const MemoryPlacement& placement = m_memory.get_placement();
     validate_placement(placement, m_memory_requirements, m_description.name);
 
-    const VulkanGpuHeap& native_heap = static_cast<const VulkanGpuHeap&>(*placement.heap);
+    const VulkanGpuHeap& native_heap = VulkanContext.device->get_resources().get(placement.heap);
     VK_CHECK(vkBindImageMemory(VulkanContext.device->handle(), m_handle, native_heap.handle(), placement.offset));
 }
 
@@ -125,6 +128,8 @@ VulkanImageResourceView VulkanImageResource::get_or_create_resource_view(
         m_description.name);
 
     const ResourceViewKey key{.description = desc, .type = type};
+
+    const std::lock_guard lock(m_resource_views_mutex);
 
     const auto it = m_resource_views.find(key);
     if (it != m_resource_views.end())

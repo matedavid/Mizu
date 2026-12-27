@@ -158,33 +158,44 @@ bool GameRenderer::acquire_swapchain_image()
     return m_swapchain_manager->acquire_next_image();
 }
 
-void GameRenderer::set_frame_timing(const RenderFrameTiming& frame_timing)
+void GameRenderer::prepare_frame(const RenderFrameTiming& frame_timing)
 {
-    m_frame_timings[m_frame_in_flight_idx] = frame_timing;
+    MIZU_PROFILE_SCOPED;
 
-    constexpr double FRAME_DELTA_SMOOTHING = 0.05;
+    set_frame_timing(frame_timing);
 
-    const double average = m_average_frame_delta_seconds.load(std::memory_order_relaxed);
-    const double new_average = average == 0.0
-                                   ? frame_timing.frame_delta_seconds
-                                   : average + (frame_timing.frame_delta_seconds - average) * FRAME_DELTA_SMOOTHING;
-    m_average_frame_delta_seconds.store(new_average, std::memory_order_relaxed);
+    g_render_device->prepare_frame(m_frame_in_flight_idx);
+    m_frame_linear_allocator->prepare_frame(m_frame_in_flight_idx);
+
+    draw_list_system_reset();
+}
+
+void GameRenderer::end_frame()
+{
+    MIZU_PROFILE_SCOPED;
+
+    m_render_graph_builder.reset();
+
+    g_render_device->collect_garbage();
+
+    m_frame_in_flight_idx = (m_frame_in_flight_idx + 1) % m_frames_in_flight;
+    m_current_frame += 1;
+
+    MIZU_PROFILE_FRAME_MARK;
 }
 
 JobHandle GameRenderer::create_update_jobs(const JobHandle& wait_job)
 {
-    const JobHandle prepare_frame_update_systems_batch =
-        g_job_system->schedule_batch()
-            .add(JobDescription::create(&GameRenderer::prepare_frame_job, this).name("PrepareFrame"))
-            .add(JobDescription::create(&GameRenderer::update_systems_job, this).name("UpdateSystems"))
-            .depends_on(wait_job)
-            .submit();
+    const JobHandle update_systems_job = g_job_system->schedule(&GameRenderer::update_systems_job, this)
+                                             .name("UpdateSystems")
+                                             .depends_on(wait_job)
+                                             .submit();
 
     inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT> update_job_handles{};
-    get_render_module_update_job_handles(prepare_frame_update_systems_batch, update_job_handles);
+    create_render_module_update_jobs(update_systems_job, update_job_handles);
 
     const JobHandle build_render_graph_job = g_job_system->schedule(&GameRenderer::build_render_graph_job, this)
-                                                 .depends_on(prepare_frame_update_systems_batch)
+                                                 .depends_on(update_systems_job)
                                                  .depends_on(update_job_handles)
                                                  .name("BuildRenderGraph")
                                                  .submit();
@@ -209,18 +220,6 @@ JobHandle GameRenderer::create_update_jobs(const JobHandle& wait_job)
     return present_job;
 }
 
-void GameRenderer::prepare_frame_job()
-{
-    MIZU_PROFILE_SCOPED;
-
-    g_render_device->prepare_frame(m_frame_in_flight_idx);
-    m_frame_linear_allocator->prepare_frame(m_frame_in_flight_idx);
-
-    m_render_graph_builder.reset();
-
-    draw_list_system_reset();
-}
-
 void GameRenderer::update_systems_job()
 {
     MIZU_PROFILE_SCOPED;
@@ -243,9 +242,9 @@ void GameRenderer::update_systems_job()
     m_asset_load_scheduler->dispatch_load_jobs();
 }
 
-void GameRenderer::get_render_module_update_job_handles(
+void GameRenderer::create_render_module_update_jobs(
     const JobHandle& wait_job,
-    inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs)
+    inplace_vector<JobHandle, RENDER_MODULE_LABEL_COUNT>& out_update_jobs) const
 {
     RenderModuleUpdateContext update_context{
         .frame_num = m_current_frame,
@@ -325,11 +324,10 @@ void GameRenderer::compile_render_graph_job()
     const RenderGraphBuilderCompileOptions builder_compile_options{
         *m_render_graph_transient_memory, *m_render_graph_resource_registry};
 
-    RenderGraph& render_graph = m_render_graphs[m_frame_in_flight_idx];
-    m_render_graph_builder.compile(render_graph, builder_compile_options);
+    m_render_graph_builder.compile(m_render_graph, builder_compile_options);
 }
 
-void GameRenderer::prepare_draw_lists_job()
+void GameRenderer::prepare_draw_lists_job() const
 {
     MIZU_PROFILE_SCOPED;
 
@@ -349,8 +347,7 @@ void GameRenderer::execute_render_graph_job()
         submit_info.waits.push_back(sparse_binds_sync);
     }
 
-    RenderGraph& render_graph = m_render_graphs[m_frame_in_flight_idx];
-    m_rendering_done = render_graph.execute(submit_info);
+    m_rendering_done = m_render_graph.execute(submit_info);
 
     meta::enum_array<CommandBufferType, SyncPoint>& frame_completion = m_frame_completion[m_frame_in_flight_idx];
     frame_completion[CommandBufferType::Graphics] =
@@ -361,16 +358,24 @@ void GameRenderer::execute_render_graph_job()
         g_render_device->get_queue(CommandBufferType::Transfer).get_last_submitted();
 }
 
-void GameRenderer::present_job()
+void GameRenderer::present_job() const
 {
     MIZU_PROFILE_SCOPED;
 
     m_swapchain_manager->present(m_rendering_done);
+}
 
-    m_frame_in_flight_idx = (m_frame_in_flight_idx + 1) % m_frames_in_flight;
-    m_current_frame += 1;
+void GameRenderer::set_frame_timing(const RenderFrameTiming& frame_timing)
+{
+    m_frame_timings[m_frame_in_flight_idx] = frame_timing;
 
-    MIZU_PROFILE_FRAME_MARK;
+    constexpr double FRAME_DELTA_SMOOTHING = 0.05;
+
+    const double average = m_average_frame_delta_seconds.load(std::memory_order_relaxed);
+    const double new_average = average == 0.0
+                                   ? frame_timing.frame_delta_seconds
+                                   : average + (frame_timing.frame_delta_seconds - average) * FRAME_DELTA_SMOOTHING;
+    m_average_frame_delta_seconds.store(new_average, std::memory_order_relaxed);
 }
 
 bool GameRenderer::init_modules()
@@ -480,7 +485,6 @@ bool GameRenderer::init_renderer()
 
     m_frame_completion.resize(m_frames_in_flight);
     m_frame_timings.resize(m_frames_in_flight);
-    m_render_graphs.resize(m_frames_in_flight);
 
     m_frame_in_flight_idx = 0;
 
@@ -519,14 +523,7 @@ void GameRenderer::shutdown_renderer()
     m_render_scene.reset();
 
     m_render_graph_builder.reset();
-
-    for (size_t i = 0; i < m_frames_in_flight; ++i)
-    {
-        m_render_graphs[i].reset();
-    }
-
-    m_frame_completion.clear();
-    m_rendering_done = SyncPoint{};
+    m_render_graph.reset();
 
     m_frame_linear_allocator.reset();
     m_render_graph_resource_registry.reset();

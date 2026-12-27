@@ -3,12 +3,14 @@
 #include <mutex>
 #include <optional>
 #include <stack>
-#include <thread>
 
+#include "base/reflection/enum_traits.h"
 #include "render_core/rhi/device.h"
 
+#include "vulkan_command_buffer.h"
 #include "vulkan_core.h"
 #include "vulkan_queue.h"
+#include "vulkan_resources.h"
 
 namespace Mizu::Vulkan
 {
@@ -34,11 +36,8 @@ class VulkanDevice : public Device
     GraphicsApi get_api() const override { return GraphicsApi::Vulkan; }
     const DeviceProperties& get_properties() const override { return m_properties; }
 
-    VkCommandBuffer allocate_command_buffer(CommandBufferType type);
-    std::vector<VkCommandBuffer> allocate_command_buffers(uint32_t count, CommandBufferType type);
-
-    void free_command_buffer(VkCommandBuffer command_buffer, CommandBufferType type);
-    void free_command_buffers(std::span<VkCommandBuffer> command_buffers, CommandBufferType type);
+    VulkanCommandBufferAllocation allocate_command_buffer(CommandBufferType type);
+    void free_command_buffer(const VulkanCommandBufferAllocation& allocation, CommandBufferType type);
 
     std::optional<uint32_t> find_memory_type_index(HeapDomain domain, uint32_t memory_type_bits) const;
     const VkPhysicalDeviceMemoryProperties& get_memory_properties() const { return m_memory_properties; }
@@ -65,38 +64,37 @@ class VulkanDevice : public Device
     using Device::create_buffer;
     using Device::create_image;
 
-    std::shared_ptr<BufferResource> create_buffer(const BufferDescription& desc, const MemoryPlacement& placement)
-        const override;
-    std::shared_ptr<ImageResource> create_image(const ImageDescription& desc, const MemoryPlacement& placement)
-        const override;
+    BufferHandle create_buffer(const BufferDescription& desc, ResourceMemory memory) override;
+    ImageHandle create_image(const ImageDescription& desc, ResourceMemory memory) override;
 
-    std::shared_ptr<BufferResource> create_sparse_buffer(const BufferDescription& desc) const override;
-    std::shared_ptr<ImageResource> create_sparse_image(const ImageDescription& desc) const override;
+    BufferHandle create_sparse_buffer(const BufferDescription& desc) override;
+    ImageHandle create_sparse_image(const ImageDescription& desc) override;
 
-    std::shared_ptr<AccelerationStructure> create_acceleration_structure(
-        const AccelerationStructureDescription& desc) const override;
+    AccelerationStructureHandle create_acceleration_structure(const AccelerationStructureDescription& desc) override;
 
-    std::shared_ptr<CommandBuffer> create_command_buffer(CommandBufferType type) const override;
-    std::shared_ptr<Shader> create_shader(const ShaderDescription& desc) const override;
-    std::shared_ptr<SamplerState> create_sampler_state(const SamplerStateDescription& desc) const override;
+    CommandBufferHandle create_command_buffer(CommandBufferType type) override;
+    ShaderHandle create_shader(const ShaderDescription& desc) override;
+    SamplerHandle create_sampler(const SamplerStateDescription& desc) override;
 
-    std::shared_ptr<Pipeline> create_pipeline(const GraphicsPipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const ComputePipelineDescription& desc) const override;
-    std::shared_ptr<Pipeline> create_pipeline(const RayTracingPipelineDescription& desc) const override;
+    PipelineHandle create_pipeline(const GraphicsPipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const ComputePipelineDescription& desc) override;
+    PipelineHandle create_pipeline(const RayTracingPipelineDescription& desc) override;
 
     DescriptorSetLayoutHandle create_descriptor_set_layout(const DescriptorSetLayoutDescription& desc) const override;
     PipelineLayoutHandle create_pipeline_layout(const PipelineLayoutDescription& desc) const override;
 
-    std::shared_ptr<DescriptorSet> allocate_descriptor_set(
+    DescriptorSetHandle allocate_descriptor_set(
         DescriptorSetLayoutHandle layout,
         DescriptorSetAllocationType type,
-        uint32_t variable_count = 0) const override;
+        uint32_t variable_count = 0) override;
 
-    std::shared_ptr<Fence> create_fence(uint64_t initial_value) const override;
+    FenceHandle create_fence(uint64_t initial_value = 0) override;
 
-    std::shared_ptr<Swapchain> create_swapchain(const SwapchainDescription& desc) const override;
+    SwapchainHandle create_swapchain(const SwapchainDescription& desc) override;
 
-    std::shared_ptr<GpuHeap> create_gpu_heap(const GpuHeapDescription& desc) const override;
+    GpuHeapHandle create_gpu_heap(const GpuHeapDescription& desc) override;
+
+    VulkanResources& get_resources() const { return *m_resources; }
 
     // Memory
 
@@ -136,40 +134,10 @@ class VulkanDevice : public Device
     VulkanQueue* m_transfer_queue = nullptr;
     VulkanQueue* m_sparse_queue = nullptr;
 
-    struct ThreadCommandInfo
-    {
-        struct Type
-        {
-            VkCommandPool command_pool = VK_NULL_HANDLE;
-            std::stack<VkCommandBuffer> available_command_buffers{};
-            uint32_t command_buffers_in_usage = 0;
-        };
+    std::unique_ptr<VulkanResources> m_resources;
 
-        Type graphics;
-        Type compute;
-        Type transfer;
-
-        Type& get_type(CommandBufferType type)
-        {
-            switch (type)
-            {
-            case CommandBufferType::Graphics:
-                return graphics;
-            case CommandBufferType::Compute:
-                return compute;
-            case CommandBufferType::Transfer:
-                return transfer;
-            }
-
-            MIZU_UNREACHABLE("Invalid CommandBufferType");
-        }
-    };
-
-    std::vector<ThreadCommandInfo> m_per_thread_command_info;
-
-    std::stack<uint32_t> m_available_per_thread_command_info_idx;
-    std::unordered_map<std::thread::id, uint32_t> m_thread_to_command_info_map;
-    std::mutex m_assign_thread_info_mutex;
+    meta::enum_array<CommandBufferType, std::stack<VulkanCommandBufferAllocation>> m_available_command_buffers{};
+    std::mutex m_available_command_buffers_mutex;
 
     void create_instance(const DeviceCreationDescription& desc, std::span<const char*> extensions);
     static const char* find_missing_requirement(VulkanPhysicalDeviceInfo& info, const DeviceRequirements& requirements);
@@ -177,8 +145,7 @@ class VulkanDevice : public Device
     void select_physical_device(const DeviceRequirements& requirements);
     void create_device(const DeviceRequirements& requirements);
 
-    ThreadCommandInfo create_thread_command_info();
-    ThreadCommandInfo::Type& get_thread_command_info(std::thread::id id, CommandBufferType type);
+    VulkanCommandBufferAllocation create_command_buffer_allocation(CommandBufferType type) const;
 };
 
 } // namespace Mizu::Vulkan
