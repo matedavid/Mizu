@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "core/settings_manager/settings_manager.h"
+#include "core/variables/variable_registry.h"
 
 using namespace Mizu;
 
@@ -27,12 +28,15 @@ MIZU_CREATE_AND_REGISTER_SETTING(TestRenderSetting, TEST_RENDER_SETTING_MEMBERS)
 
 MIZU_CREATE_SETTING(TestAudioSetting, TEST_AUDIO_SETTING_MEMBERS);
 
+#define TEST_UNREGISTERED_SETTING_MEMBERS(X) X(int32_t, value, 0)
+
+MIZU_CREATE_SETTING(TestUnregisteredSetting, TEST_UNREGISTERED_SETTING_MEMBERS);
+
 TEST_CASE("SettingsManager registers settings declared with MIZU_CREATE_AND_REGISTER_SETTING", "[settings_manager]")
 {
     const SettingsManager& settings = SettingsManager::get();
 
     REQUIRE(settings.has_setting<TestRenderSetting>());
-    REQUIRE(settings.has_setting("TestRenderSetting"));
 }
 
 TEST_CASE("SettingsManager registers settings manually", "[settings_manager]")
@@ -42,9 +46,8 @@ TEST_CASE("SettingsManager registers settings manually", "[settings_manager]")
     settings.register_setting<TestAudioSetting>();
 
     REQUIRE(settings.has_setting<TestAudioSetting>());
-    REQUIRE(settings.has_setting("TestAudioSetting"));
 
-    settings.set_member_value<uint32_t>("TestAudioSetting", "num_channels", 6);
+    settings.get_setting<TestAudioSetting>().num_channels = 6;
 
     settings.register_setting<TestAudioSetting>();
     REQUIRE(settings.get_setting<TestAudioSetting>().num_channels == 6);
@@ -81,23 +84,29 @@ TEST_CASE("SettingsManager accesses settings by type", "[settings_manager]")
     REQUIRE(settings.get_setting<TestRenderSetting>().enable_bloom);
 }
 
-TEST_CASE("SettingsManager accesses members by name", "[settings_manager]")
+TEST_CASE("SettingsManager registers setting members as variables", "[settings_manager]")
 {
     SettingsManager& settings = SettingsManager::get();
+    VariableRegistry& registry = VariableRegistry::get();
 
-    REQUIRE(settings.get_member_value<int32_t>("TestRenderSetting", "shadow_resolution") == 1024);
-    REQUIRE(settings.get_member_value<float>("TestRenderSetting", "exposure") == Catch::Approx(1.0f));
-    REQUIRE(settings.get_member_value<bool>("TestRenderSetting", "enable_bloom"));
+    REQUIRE(registry.get_value<int32_t>("TestRenderSetting.shadow_resolution") == 1024);
+    REQUIRE(registry.get_value<float>("TestRenderSetting.exposure") == 1.0f);
+    REQUIRE(registry.get_value<bool>("TestRenderSetting.enable_bloom") == true);
+    REQUIRE(registry.get_value<TestQuality>("TestRenderSetting.quality") == TestQuality::Medium);
 
-    settings.set_member_value<int32_t>("TestRenderSetting", "shadow_resolution", 2048);
-    settings.set_member_value<float>("TestRenderSetting", "exposure", 2.5f);
+    REQUIRE(registry.set_value<int32_t>("TestRenderSetting.shadow_resolution", 2048));
+    REQUIRE(registry.set_value<float>("TestRenderSetting.exposure", 2.5f));
 
     const TestRenderSetting& setting = settings.get_setting<TestRenderSetting>();
     REQUIRE(setting.shadow_resolution == 2048);
     REQUIRE(setting.exposure == Catch::Approx(2.5f));
     REQUIRE(setting.enable_bloom);
+    REQUIRE(setting.quality == TestQuality::Medium);
 
     settings.set_setting(TestRenderSetting{});
+
+    REQUIRE(registry.get_value<int32_t>("TestRenderSetting.shadow_resolution") == 1024);
+    REQUIRE(registry.get_value<float>("TestRenderSetting.exposure") == 1.0f);
 }
 
 TEST_CASE("SettingsManager exposes the members of a setting", "[settings_manager]")
@@ -122,14 +131,15 @@ TEST_CASE("SettingsManager exposes the members of a setting", "[settings_manager
     REQUIRE(members[3].type == typeid(TestQuality));
 }
 
-TEST_CASE("SettingsManager sets members from a string", "[settings_manager]")
+TEST_CASE("SettingsManager members can be set from a string", "[settings_manager]")
 {
     SettingsManager& settings = SettingsManager::get();
+    VariableRegistry& registry = VariableRegistry::get();
 
-    REQUIRE(settings.set_member_value_from_string("TestRenderSetting", "quality", "High"));
-    REQUIRE(settings.set_member_value_from_string("TestRenderSetting", "shadow_resolution", "2048"));
-    REQUIRE(settings.set_member_value_from_string("TestRenderSetting", "exposure", "2.5"));
-    REQUIRE(settings.set_member_value_from_string("TestRenderSetting", "enable_bloom", "false"));
+    REQUIRE(registry.set_value_string("TestRenderSetting.quality", "High"));
+    REQUIRE(registry.set_value_string("TestRenderSetting.shadow_resolution", "2048"));
+    REQUIRE(registry.set_value_string("TestRenderSetting.exposure", "2.5"));
+    REQUIRE(registry.set_value_string("TestRenderSetting.enable_bloom", "false"));
 
     const TestRenderSetting& setting = settings.get_setting<TestRenderSetting>();
     REQUIRE(setting.quality == TestQuality::High);
@@ -140,30 +150,7 @@ TEST_CASE("SettingsManager sets members from a string", "[settings_manager]")
     settings.set_setting(TestRenderSetting{});
 }
 
-TEST_CASE("SettingsManager rejects strings that don't match the member type", "[settings_manager]")
+TEST_CASE("SettingsManager reports settings that are not registered", "[settings_manager]")
 {
-    SettingsManager& settings = SettingsManager::get();
-
-    REQUIRE_FALSE(settings.set_member_value_from_string("TestRenderSetting", "quality", "Ultra"));
-    REQUIRE_FALSE(settings.set_member_value_from_string("TestRenderSetting", "shadow_resolution", "1024a"));
-    REQUIRE_FALSE(settings.set_member_value_from_string("TestRenderSetting", "enable_bloom", "yes"));
-    REQUIRE_FALSE(settings.set_member_value_from_string("TestRenderSetting", "does_not_exist", "1"));
-    REQUIRE_FALSE(settings.set_member_value_from_string("DoesNotExist", "quality", "High"));
-
-    // A failed parse must leave the member untouched
-    const TestRenderSetting& setting = settings.get_setting<TestRenderSetting>();
-    REQUIRE(setting.quality == TestQuality::Medium);
-    REQUIRE(setting.shadow_resolution == 1024);
-    REQUIRE(setting.enable_bloom);
-}
-
-TEST_CASE("SettingsManager reports unknown settings and members", "[settings_manager]")
-{
-    const SettingsManager& settings = SettingsManager::get();
-
-    REQUIRE_FALSE(settings.has_setting("DoesNotExist"));
-
-    REQUIRE(settings.has_member("TestRenderSetting", "exposure"));
-    REQUIRE_FALSE(settings.has_member("TestRenderSetting", "does_not_exist"));
-    REQUIRE_FALSE(settings.has_member("DoesNotExist", "exposure"));
+    REQUIRE_FALSE(SettingsManager::get().has_setting<TestUnregisteredSetting>());
 }

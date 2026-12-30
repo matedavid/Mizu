@@ -101,7 +101,7 @@ void MeshStreamingManager::gather(std::vector<StreamingRequest>& requests)
     m_pending_requests.clear();
 }
 
-void MeshStreamingManager::execute(const StreamingContext& context, std::span<StreamingAward> awards)
+void MeshStreamingManager::execute(const StreamingContext& /*context*/, std::span<StreamingAward> awards)
 {
     MIZU_PROFILE_SCOPED;
 
@@ -163,17 +163,6 @@ void MeshStreamingManager::execute(const StreamingContext& context, std::span<St
         const uint8_t first_lod = metadata.get_num_lods() - request.desired_level;
         const int32_t lod_delta =
             static_cast<int32_t>(request.desired_level) - static_cast<int32_t>(request.resident_level);
-
-        if (context.settings.logging_enabled)
-        {
-            MIZU_LOG_INFO(
-                "Streaming handle={}, first_lod={}, lod_delta={}, desired_level={}, resident_level={}",
-                request.asset_key.id,
-                first_lod,
-                lod_delta,
-                request.desired_level,
-                request.resident_level);
-        }
 
         const ResidencyStatus expected_status =
             payload->resident_level == 0 ? ResidencyStatus::Unloaded : ResidencyStatus::GpuResident;

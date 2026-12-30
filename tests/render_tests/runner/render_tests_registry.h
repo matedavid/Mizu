@@ -3,6 +3,8 @@
 #include <span>
 #include <vector>
 
+#include "base/utils/static_init.h"
+
 #include "runner/render_test.h"
 
 class RenderTestsRegistry
@@ -19,10 +21,5 @@ class RenderTestsRegistry
     std::vector<RenderTest*> m_render_tests;
 };
 
-class RenderTestCallback
-{
-  public:
-    RenderTestCallback(RenderTest* test) { RenderTestsRegistry::get().register_render_test(test); }
-};
-
-#define REGISTER_RENDER_TEST(_test_class) RenderTestCallback g_##_test_class##_callback(new _test_class{})
+#define REGISTER_RENDER_TEST(_test_class) \
+    MIZU_STATIC_INIT(_test_class, []() { RenderTestsRegistry::get().register_render_test(new _test_class{}); })

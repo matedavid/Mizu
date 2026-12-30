@@ -13,6 +13,7 @@
 #include "base/debug/profiling.h"
 #include "base/math/math.h"
 #include "core/runtime.h"
+#include "core/variables/debug_vars.h"
 #include "render/render_graph/render_graph_blackboard.h"
 #include "render/systems/pipeline_cache.h"
 #include "render/systems/sampler_state_cache.h"
@@ -172,8 +173,13 @@ class TexturePool
 
 } // namespace
 
+MIZU_DEBUG_VAR_BOOL(
+    s_indirect_drawing_enabled,
+    "ImGui.indirect_drawing_enabled",
+    true,
+    "Draw the ImGui draw commands with indirect draws");
+
 static TexturePool* s_texture_pool = nullptr;
-static std::atomic<bool> s_indirect_drawing{true};
 
 bool ImGuiRenderModule::init()
 {
@@ -182,10 +188,6 @@ bool ImGuiRenderModule::init()
     s_texture_pool = new TexturePool{};
 
     ImGuiPanels::register_panel(ImGuiPanelBuilder::window("ImGuiRenderModule").menu("ImGui").closed(), [this]() {
-        bool indirect_drawing = s_indirect_drawing.load(std::memory_order_relaxed);
-        if (ImGui::Checkbox("Indirect Drawing", &indirect_drawing))
-            s_indirect_drawing.store(indirect_drawing, std::memory_order_relaxed);
-
         const uint32_t num_frame_data = m_debug_num_frame_data.load(std::memory_order_relaxed);
         ImGui::Text("Num Frame Data: %u", num_frame_data);
 
@@ -323,7 +325,7 @@ void ImGuiRenderModule::build_render_graph(
         [&](RenderGraphPassBuilder& pass, PassData& data) {
             pass.set_hint(RenderGraphPassHint::Raster);
 
-            data.indirect_drawing = s_indirect_drawing.load(std::memory_order_relaxed);
+            data.indirect_drawing = s_indirect_drawing_enabled;
 
             data.output = pass.attachment_write(frame_data.output_texture);
 

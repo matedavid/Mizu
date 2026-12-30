@@ -2,7 +2,10 @@
 
 #include <algorithm>
 
+#include "base/debug/logging.h"
+#include "base/reflection/enum_traits.h"
 #include "core/runtime.h"
+#include "core/variables/debug_vars.h"
 
 #include "render/render_graph/render_graph_builder.h"
 #include "render/streaming/streaming_settings.h"
@@ -12,6 +15,8 @@ namespace Mizu
 {
 
 MIZU_REGISTER_SETTING(StreamingSettings);
+
+MIZU_DEBUG_VAR_BOOL(s_logging_enabled, "Streaming.logging_enabled", false, "Log asset streaming changes");
 
 StreamingPlanner::StreamingPlanner(StagingPool& staging_pool) : m_staging_pool(staging_pool) {}
 
@@ -96,6 +101,17 @@ void StreamingPlanner::update(const StreamingFrameData& frame_data)
             }
 
             staging_block = *staging_alloc;
+        }
+
+        if (s_logging_enabled)
+        {
+            MIZU_LOG_INFO(
+                "Streaming type={}, handle={}, level_delta={}, desired_level={}, resident_level={}",
+                meta::enum_name(request.asset_key.type),
+                request.asset_key.id,
+                request.level_delta,
+                request.desired_level,
+                request.resident_level);
         }
 
         awards[award_cursors[request.manager_index]++] = StreamingAward{

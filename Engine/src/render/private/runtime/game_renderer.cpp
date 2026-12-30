@@ -757,8 +757,6 @@ void GameRenderer::add_imgui_debug_panels()
         if (ImGui::Combo("Mode", &mode, streaming_mode_names, static_cast<int>(std::size(streaming_mode_names))))
             settings.mode = static_cast<StreamingMode>(mode);
 
-        ImGui::Checkbox("LoggingEnabled", &settings.logging_enabled);
-
         ImGui::SeparatorText("Asset loading");
         ImGui::Text("Load jobs in flight: %u", m_asset_load_scheduler->get_load_jobs_in_flight());
 

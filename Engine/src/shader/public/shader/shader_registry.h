@@ -1,7 +1,6 @@
 #pragma once
 
 #include <filesystem>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -9,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "base/utils/static_init.h"
 #include "render_core/rhi/shader.h"
 
 #include "mizu_shader_module.h"
@@ -37,7 +37,7 @@ struct ShaderDeclarationMetadata
 };
 
 template <ShaderDeclarationType T>
-inline constexpr ShaderDeclarationMetadata create_shader_metadata()
+constexpr ShaderDeclarationMetadata create_shader_metadata()
 {
     return ShaderDeclarationMetadata{
         .virtual_path = T::get_virtual_path(),
@@ -103,22 +103,14 @@ class MIZU_SHADER_API ShaderProviderRegistry
         m_shader_providers.push_back(new T{});
     }
 
-    std::span<IShaderProvider* const> get_shader_providers() const
-    {
-        return std::span(m_shader_providers.data(), m_shader_providers.size());
-    }
+    std::span<IShaderProvider* const> get_shader_providers() const { return m_shader_providers; }
 
   private:
     std::vector<IShaderProvider*> m_shader_providers{};
 };
 
-template <typename T>
-struct ShaderProviderCallback
-{
-    ShaderProviderCallback() { ShaderProviderRegistry::get().add_shader_provider<T>(); }
-};
-
 #define MIZU_REGISTER_SHADER_PROVIDER(_provider_type) \
-    ShaderProviderCallback<_provider_type> g_##_provider_type##_callback {}
+    MIZU_STATIC_INIT(                                 \
+        _provider_type, []() { Mizu::ShaderProviderRegistry::get().add_shader_provider<_provider_type>(); })
 
 } // namespace Mizu
