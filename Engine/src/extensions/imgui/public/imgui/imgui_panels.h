@@ -22,8 +22,8 @@ enum class ImGuiPanelKind
 class ImGuiPanelBuilder
 {
   public:
-    static ImGuiPanelBuilder window(std::string_view name) { return ImGuiPanelBuilder(name, ImGuiPanelKind::Window); }
-    static ImGuiPanelBuilder custom(std::string_view name) { return ImGuiPanelBuilder(name, ImGuiPanelKind::Custom); }
+    static ImGuiPanelBuilder window(std::string_view name) { return {name, ImGuiPanelKind::Window}; }
+    static ImGuiPanelBuilder custom(std::string_view name) { return {name, ImGuiPanelKind::Custom}; }
 
     ImGuiPanelBuilder& menu(std::string_view menu)
     {

@@ -18,6 +18,7 @@ namespace Mizu
 
 struct VariableTypeReflection
 {
+    bool is_enum;
     bool (*parse)(std::string_view str, uint8_t* dst);
     std::span<const std::string_view> (*allowed_values)();
 };
@@ -102,6 +103,7 @@ const VariableTypeReflection& variable_type_reflection()
     static_assert(variable_value_traits<T>::supported, "Variable type is not supported");
 
     static constexpr VariableTypeReflection reflection{
+        .is_enum = std::is_enum_v<T>,
         .parse = &parse_variable<T>,
         .allowed_values = &variable_value_traits<T>::allowed_values,
     };

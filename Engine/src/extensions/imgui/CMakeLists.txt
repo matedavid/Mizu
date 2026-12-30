@@ -26,6 +26,7 @@ mizu_configure_module(Engine.Extension.ImGui)
 target_sources(Engine.Extension.ImGui
     PRIVATE
         private/imgui_context.cpp
+        private/imgui_debug_vars.cpp
         private/imgui_panels.cpp
         private/imgui_state_manager.cpp
 
@@ -35,6 +36,7 @@ target_sources(Engine.Extension.ImGui
             BASE_DIRS ${MIZU_IMGUI_PUBLIC_DIR}
             FILES
                 public/imgui/imgui_context.h
+                public/imgui/imgui_debug_vars.h
                 public/imgui/imgui_panels.h
                 public/imgui/imgui_state_manager.h
                 public/imgui/imgui_types.h

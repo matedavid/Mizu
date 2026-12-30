@@ -41,4 +41,10 @@ namespace Mizu
 #define MIZU_DEBUG_VAR_FLOAT(code_name, string_name, default_value, description) \
     MIZU_DEBUG_VAR(float, code_name, string_name, default_value, description)
 
+#define MIZU_DEBUG_VAR_INT32(code_name, string_name, default_value, description) \
+    MIZU_DEBUG_VAR(int32_t, code_name, string_name, default_value, description)
+
+#define MIZU_DEBUG_VAR_UINT32(code_name, string_name, default_value, description) \
+    MIZU_DEBUG_VAR(uint32_t, code_name, string_name, default_value, description)
+
 } // namespace Mizu

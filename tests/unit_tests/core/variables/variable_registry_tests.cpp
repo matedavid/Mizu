@@ -155,6 +155,15 @@ TEST_CASE("VariableRegistry rejects strings that don't match the variable type",
     REQUIRE(mode == TestVariableMode::On);
 }
 
+TEST_CASE("Variable types report if they are an enum", "[variable_registry]")
+{
+    REQUIRE(variable_type_reflection<TestVariableMode>().is_enum);
+
+    REQUIRE_FALSE(variable_type_reflection<int32_t>().is_enum);
+    REQUIRE_FALSE(variable_type_reflection<float>().is_enum);
+    REQUIRE_FALSE(variable_type_reflection<bool>().is_enum);
+}
+
 TEST_CASE("Variable types only report allowed values for enums", "[variable_registry]")
 {
     const std::span<const std::string_view> allowed = variable_type_reflection<TestVariableMode>().allowed_values();

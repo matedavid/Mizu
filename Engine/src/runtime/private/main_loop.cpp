@@ -20,6 +20,7 @@
 
 #if MIZU_IMGUI_ENABLED
 #include "imgui/imgui_context.h"
+#include "imgui/imgui_debug_vars.h"
 #include "imgui/imgui_render_module.h"
 #endif
 
@@ -102,6 +103,10 @@ bool MainLoop::init(const GamePackage& package)
     // Init Simulation
     if (!init_simulation())
         return false;
+
+#if MIZU_IMGUI_ENABLED
+    ImGuiDebugVars::register_panels();
+#endif
 
     return true;
 }
