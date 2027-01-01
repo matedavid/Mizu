@@ -257,13 +257,23 @@ void SceneRenderer::draw_view(RenderGraphBuilder& builder, RenderGraphBlackboard
 
     add_tonemapping_pass(builder, blackboard);
 
+    add_debug_passes(builder, blackboard);
+
     SceneRendererExtensions::execute_extensions(SceneRendererExtensionPoint::FrameEnd, builder, blackboard);
+}
+
+void SceneRenderer::add_debug_passes(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard) const
+{
+    add_cascaded_shadow_debug_pass(builder, blackboard);
+    add_gbuffer_debug_pass(builder, blackboard);
+
+    SceneRendererExtensions::execute_extensions(SceneRendererExtensionPoint::Debug, builder, blackboard);
 }
 
 void SceneRenderer::add_views_composition_pass(
     RenderGraphBuilder& builder,
     RenderGraphResource output_texture,
-    std::span<const RenderGraphResource> view_outputs)
+    std::span<const RenderGraphResource> view_outputs) const
 {
     struct PassData
     {

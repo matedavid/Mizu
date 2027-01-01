@@ -369,7 +369,13 @@ class MIZU_RENDER_API RenderGraphPassResources
         RenderGraphResource resource,
         LoadOperation load_op,
         StoreOperation store_op,
-        glm::vec4 clear_value = glm::vec4(0.0f)) const;
+        ImageResourceViewDescription view_desc,
+        glm::vec4 clear_value) const;
+    FramebufferAttachment get_framebuffer_attachment(
+        RenderGraphResource resource,
+        LoadOperation load_op,
+        StoreOperation store_op,
+        glm::vec4 clear_value) const;
 
   private:
     void add_resource(RenderGraphResource resource, BufferHandle buffer, RenderGraphResourceUsageBits usage);

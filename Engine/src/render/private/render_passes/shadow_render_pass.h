@@ -56,5 +56,6 @@ CascadedShadowData create_cascaded_shadow_data(
     const ShadowRenderSettings& settings);
 
 void add_cascaded_shadow_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard);
+void add_cascaded_shadow_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard);
 
 } // namespace Mizu

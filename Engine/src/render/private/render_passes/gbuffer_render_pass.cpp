@@ -1,19 +1,24 @@
 #include "render_passes/gbuffer_render_pass.h"
 
+#include "core/variables/debug_vars.h"
 #include "render_core/rhi/render_pass.h"
 
-#include "registries/render_view_registry.h"
+#include "render.pipeline/scene_renderer_debug_shaders.h"
 #include "render/render_graph/render_graph_blackboard.h"
 #include "render/render_graph/render_graph_builder.h"
 #include "render/scene/draw_list_system.h"
 #include "render/scene/scene_blackboard_data.h"
+#include "render/systems/pipeline_cache.h"
 #include "render/systems/sampler_state_cache.h"
+#include "render/utils/fullscreen_helpers.h"
 #include "render_passes/depth_render_pass.h"
 #include "resources/material_system.h"
 #include "scene/draw_list_view.h"
 
 namespace Mizu
 {
+
+MIZU_DEBUG_VAR_BOOL(s_gbuffer_debug_pass, "GBuffer.draw_gbuffers", false, "Draw gbuffers");
 
 class GBufferRasterPass : public MaterialShaderRasterPass
 {
@@ -33,7 +38,7 @@ GbufferData create_gbuffer_data(RenderGraphBuilder& builder, uint32_t width, uin
     return data;
 }
 
-void add_gbuffer_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard)
+void add_gbuffer_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
 {
     const RenderViewData& view_data = blackboard.get<RenderViewData>();
     const RenderSystemsData& systems_data = blackboard.get<RenderSystemsData>();
@@ -84,12 +89,12 @@ void add_gbuffer_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackb
             });
         },
         [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
-            const FramebufferAttachment gbuffer0_attachment =
-                resources.get_framebuffer_attachment(data.gbuffer0, LoadOperation::Clear, StoreOperation::Store);
-            const FramebufferAttachment gbuffer1_attachment =
-                resources.get_framebuffer_attachment(data.gbuffer1, LoadOperation::Clear, StoreOperation::Store);
-            const FramebufferAttachment gbuffer2_attachment =
-                resources.get_framebuffer_attachment(data.gbuffer2, LoadOperation::Clear, StoreOperation::Store);
+            const FramebufferAttachment gbuffer0_attachment = resources.get_framebuffer_attachment(
+                data.gbuffer0, LoadOperation::Clear, StoreOperation::Store, glm::vec4{0.0f});
+            const FramebufferAttachment gbuffer1_attachment = resources.get_framebuffer_attachment(
+                data.gbuffer1, LoadOperation::Clear, StoreOperation::Store, glm::vec4{0.0f});
+            const FramebufferAttachment gbuffer2_attachment = resources.get_framebuffer_attachment(
+                data.gbuffer2, LoadOperation::Clear, StoreOperation::Store, glm::vec4{0.0f});
 
             const LoadOperation depth_load_operation =
                 depth_data.depth_prepass_enabled ? LoadOperation::Load : LoadOperation::Clear;
@@ -135,6 +140,116 @@ void add_gbuffer_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackb
                 };
 
                 dispatch_draw_list(command, data.draw_list_handle, raster_pass_info);
+            }
+            command.end_render_pass();
+        });
+}
+
+void add_gbuffer_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
+{
+    if (!s_gbuffer_debug_pass)
+        return;
+
+    const RenderViewData& view_data = blackboard.get<RenderViewData>();
+    const GbufferData& gbuffer_data = blackboard.get<GbufferData>();
+
+    struct PassData
+    {
+        RenderGraphResource gbuffer0;
+        RenderGraphResource gbuffer1;
+        RenderGraphResource gbuffer2;
+
+        RenderGraphResource output;
+    };
+
+    builder.add_pass<PassData>(
+        "GBufferPass::Debug",
+        [&](RenderGraphPassBuilder& pass, PassData& data) {
+            pass.set_hint(RenderGraphPassHint::Raster);
+
+            data.gbuffer0 = pass.read(gbuffer_data.gbuffer0);
+            data.gbuffer1 = pass.read(gbuffer_data.gbuffer1);
+            data.gbuffer2 = pass.read(gbuffer_data.gbuffer2);
+
+            data.output = pass.attachment_write(view_data.view_output_texture);
+        },
+        [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
+            const FramebufferAttachment color_attachment = resources.get_framebuffer_attachment(
+                data.output,
+                LoadOperation::Load,
+                StoreOperation::Store,
+                {.override_format = ImageFormat::R8G8B8A8_SRGB},
+                glm::vec4{0.0f});
+
+            RenderPassInfo pass_info{};
+            pass_info.color_attachments = {color_attachment};
+
+            const FramebufferInfo framebuffer_info = create_framebuffer_info(pass_info);
+
+            DepthStencilState depth_stencil{};
+            depth_stencil.depth_write = false;
+            depth_stencil.depth_test = false;
+
+            // clang-format off
+            MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(GBufferDebugLayout)
+                MIZU_DESCRIPTOR_SET_LAYOUT_TEXTURE_SRV(0, 1, ShaderType::Fragment) // g_gbuffer0
+                MIZU_DESCRIPTOR_SET_LAYOUT_TEXTURE_SRV(1, 1, ShaderType::Fragment) // g_gbuffer1
+                MIZU_DESCRIPTOR_SET_LAYOUT_TEXTURE_SRV(2, 1, ShaderType::Fragment) // g_gbuffer2
+            MIZU_END_DESCRIPTOR_SET_LAYOUT()
+            // clang-format on
+
+            const std::array writes = {
+                WriteDescriptor::TextureSrv(0, ImageResourceView::create(resources.get_image(data.gbuffer0))),
+                WriteDescriptor::TextureSrv(1, ImageResourceView::create(resources.get_image(data.gbuffer1))),
+                WriteDescriptor::TextureSrv(2, ImageResourceView::create(resources.get_image(data.gbuffer2))),
+            };
+
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
+                GBufferDebugLayout::get_layout(), DescriptorSetAllocationType::Transient);
+            descriptor_set->update(writes);
+
+            constexpr uint32_t NUM_GBUFFERS = 3;
+            constexpr float MARGIN_WIDTH_RATIO = 0.01f;
+            constexpr float MARGIN_HEIGHT_RATIO = 0.04f;
+
+            const float width = static_cast<float>(view_data.width);
+            const float height = static_cast<float>(view_data.height);
+
+            const float margin = width * MARGIN_WIDTH_RATIO;
+            const float margin_top = height * MARGIN_HEIGHT_RATIO;
+            const float tile_width = (width - margin * (NUM_GBUFFERS + 1)) / NUM_GBUFFERS;
+            const float tile_height = tile_width * (height / width);
+
+            command.begin_render_pass(pass_info);
+            {
+                const auto pipeline = get_graphics_pipeline(
+                    GBufferDebugVS{},
+                    GBufferDebugFS{},
+                    RasterizationState{},
+                    depth_stencil,
+                    ColorBlendState{},
+                    framebuffer_info);
+                command.bind_pipeline(pipeline);
+
+                command.bind_descriptor_set(descriptor_set, 0);
+
+                for (uint32_t i = 0; i < NUM_GBUFFERS; ++i)
+                {
+                    command.set_viewport({
+                        .x = margin + static_cast<float>(i) * (tile_width + margin),
+                        .y = margin_top,
+                        .width = tile_width,
+                        .height = tile_height,
+                    });
+
+                    struct PushConstant
+                    {
+                        uint32_t gbuffer_idx;
+                    };
+                    command.push_constant(PushConstant{.gbuffer_idx = i});
+
+                    FullscreenHelpers::draw_fullscreen_triangle(command);
+                }
             }
             command.end_render_pass();
         });

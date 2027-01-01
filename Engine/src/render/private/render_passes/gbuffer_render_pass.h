@@ -18,6 +18,7 @@ struct GbufferData
 };
 
 GbufferData create_gbuffer_data(RenderGraphBuilder& builder, uint32_t width, uint32_t height);
-void add_gbuffer_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard);
+void add_gbuffer_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard);
+void add_gbuffer_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard);
 
 } // namespace Mizu

@@ -74,6 +74,7 @@ FramebufferAttachment RenderGraphPassResources::get_framebuffer_attachment(
     RenderGraphResource resource,
     LoadOperation load_op,
     StoreOperation store_op,
+    ImageResourceViewDescription view_desc,
     glm::vec4 clear_value) const
 {
     const auto it = m_image_map.find(resource);
@@ -84,13 +85,22 @@ FramebufferAttachment RenderGraphPassResources::get_framebuffer_attachment(
         image->get_usage() & ImageUsageBits::Attachment,
         "Trying to get FramebufferAttachment from image that does not have the Attachment usage");
 
-    return FramebufferAttachment{
-        .rtv = ImageResourceView::create(image),
+    return {
+        .rtv = ImageResourceView::create(image, view_desc),
         .load_operation = load_op,
         .store_operation = store_op,
         .clear_value = clear_value,
         .read_only = it->second.usage == RenderGraphResourceUsageBits::AttachmentRead,
     };
+}
+
+FramebufferAttachment RenderGraphPassResources::get_framebuffer_attachment(
+    RenderGraphResource resource,
+    LoadOperation load_op,
+    StoreOperation store_op,
+    glm::vec4 clear_value) const
+{
+    return get_framebuffer_attachment(resource, load_op, store_op, {}, clear_value);
 }
 
 void RenderGraphPassResources::add_resource(

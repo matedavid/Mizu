@@ -357,7 +357,8 @@ void ImGuiRenderModule::build_render_graph(
 
             RenderPassInfo render_pass{};
             render_pass.color_attachments = {
-                resources.get_framebuffer_attachment(data.output, LoadOperation::Load, StoreOperation::Store),
+                resources.get_framebuffer_attachment(
+                    data.output, LoadOperation::Load, StoreOperation::Store, glm::vec4(0.0f)),
             };
 
             const RasterizationState rasterization_state{

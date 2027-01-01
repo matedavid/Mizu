@@ -3,18 +3,26 @@
 #include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "core/variables/debug_vars.h"
 #include "render_core/rhi/render_pass.h"
 
 #include "registries/light_registry.h"
 #include "registries/render_view_registry.h"
+#include "render.pipeline/scene_renderer_debug_shaders.h"
 #include "render.pipeline/scene_renderer_shaders.h"
 #include "render/render_graph/render_graph_blackboard.h"
 #include "render/render_graph/render_graph_builder.h"
 #include "render/scene/draw_list_system.h"
 #include "render/scene/scene_blackboard_data.h"
+#include "render/systems/pipeline_cache.h"
+#include "render/utils/fullscreen_helpers.h"
+#include "render_passes/depth_render_pass.h"
 
 namespace Mizu
 {
+
+MIZU_DEBUG_VAR_BOOL(s_draw_cascade_limits, "Shadows.draw_cascade_limits", false, "Tint the scene by shadow cascade");
+MIZU_DEBUG_VAR_BOOL(s_draw_shadow_atlas, "Shadows.draw_shadow_atlas", false, "Draw the cascaded shadow atlas");
 
 class CascadedShadowMappingRasterPass : public FixedShaderRasterPass
 {
@@ -252,6 +260,196 @@ void add_cascaded_shadow_pass(RenderGraphBuilder& builder, RenderGraphBlackboard
             }
             command.end_render_pass();
         });
+}
+
+static void add_cascade_limits_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
+{
+    const RenderViewData& view_data = blackboard.get<RenderViewData>();
+    const DepthData& depth_data = blackboard.get<DepthData>();
+    const CascadedShadowData& cascaded_data = blackboard.get<CascadedShadowData>();
+
+    struct PassData
+    {
+        RenderGraphResource depth;
+        RenderGraphResource output;
+    };
+
+    builder.add_pass<PassData>(
+        "CascadedShadowMapping::DebugCascadeLimits",
+        [&](RenderGraphPassBuilder& pass, PassData& data) {
+            pass.set_hint(RenderGraphPassHint::Raster);
+
+            data.depth = pass.read(depth_data.depth);
+            data.output = pass.attachment_write(view_data.view_output_texture);
+        },
+        [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
+            const FramebufferAttachment color_attachment = resources.get_framebuffer_attachment(
+                data.output,
+                LoadOperation::Load,
+                StoreOperation::Store,
+                {.override_format = ImageFormat::R8G8B8A8_SRGB},
+                glm::vec4{0.0f});
+
+            RenderPassInfo pass_info{};
+            pass_info.color_attachments = {color_attachment};
+
+            DepthStencilState depth_stencil{};
+            depth_stencil.depth_write = false;
+            depth_stencil.depth_test = false;
+
+            ColorBlendState color_blend{};
+            color_blend.method = ColorBlendState::Method::PerAttachment;
+            color_blend.attachments = {
+                ColorBlendState::AttachmentState{
+                    .blend_enabled = true,
+                    .src_color_blend_factor = ColorBlendState::BlendFactor::SourceAlpha,
+                    .dst_color_blend_factor = ColorBlendState::BlendFactor::OneMinusSourceAlpha,
+                    .color_blend_op = ColorBlendState::BlendOperation::Add,
+                    .src_alpha_blend_factor = ColorBlendState::BlendFactor::Zero,
+                    .dst_alpha_blend_factor = ColorBlendState::BlendFactor::One,
+                    .alpha_blend_op = ColorBlendState::BlendOperation::Add,
+                },
+            };
+
+            // clang-format off
+            MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(CascadeLimitsDebugLayout)
+                MIZU_DESCRIPTOR_SET_LAYOUT_CONSTANT_BUFFER(0, 1, ShaderType::Fragment)       // g_cascaded_shadow_info
+                MIZU_DESCRIPTOR_SET_LAYOUT_CONSTANT_BUFFER(1, 1, ShaderType::Fragment)       // g_camera_info
+                MIZU_DESCRIPTOR_SET_LAYOUT_TEXTURE_SRV(0, 1, ShaderType::Fragment)           // g_depth
+                MIZU_DESCRIPTOR_SET_LAYOUT_STRUCTURED_BUFFER_SRV(1, 1, ShaderType::Fragment) // g_cascade_splits
+            MIZU_END_DESCRIPTOR_SET_LAYOUT()
+            // clang-format on
+
+            const std::array writes = {
+                WriteDescriptor::ConstantBuffer(0, cascaded_data.cascaded_shadow_info_allocation.view),
+                WriteDescriptor::ConstantBuffer(1, view_data.camera_allocation.view),
+                WriteDescriptor::TextureSrv(0, ImageResourceView::create(resources.get_image(data.depth))),
+                WriteDescriptor::StructuredBufferSrv(1, cascaded_data.cascade_splits_allocation.view),
+            };
+
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
+                CascadeLimitsDebugLayout::get_layout(), DescriptorSetAllocationType::Transient);
+            descriptor_set->update(writes);
+
+            command.begin_render_pass(pass_info);
+            {
+                const auto pipeline = get_graphics_pipeline(
+                    CascadedShadowDebugVS{},
+                    CascadeLimitsDebugFS{},
+                    RasterizationState{},
+                    depth_stencil,
+                    color_blend,
+                    create_framebuffer_info(pass_info));
+                command.bind_pipeline(pipeline);
+
+                command.bind_descriptor_set(descriptor_set, 0);
+
+                FullscreenHelpers::draw_fullscreen_triangle(command);
+            }
+            command.end_render_pass();
+        });
+}
+
+static void add_shadow_atlas_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
+{
+    const RenderViewData& view_data = blackboard.get<RenderViewData>();
+    const CascadedShadowData& cascaded_data = blackboard.get<CascadedShadowData>();
+
+    const uint32_t num_cascades = view_data.render_settings.resolve<ShadowRenderSettings>().num_cascades;
+    const uint32_t num_lights = cascaded_data.num_shadow_casting_directional_lights;
+
+    struct PassData
+    {
+        RenderGraphResource shadow_atlas;
+        RenderGraphResource output;
+    };
+
+    builder.add_pass<PassData>(
+        "CascadedShadowMapping::DebugAtlas",
+        [&](RenderGraphPassBuilder& pass, PassData& data) {
+            pass.set_hint(RenderGraphPassHint::Raster);
+
+            data.shadow_atlas = pass.read(cascaded_data.cascaded_shadow_atlas);
+            data.output = pass.attachment_write(view_data.view_output_texture);
+        },
+        [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
+            const FramebufferAttachment color_attachment = resources.get_framebuffer_attachment(
+                data.output,
+                LoadOperation::Load,
+                StoreOperation::Store,
+                {.override_format = ImageFormat::R8G8B8A8_SRGB},
+                glm::vec4{0.0f});
+
+            RenderPassInfo pass_info{};
+            pass_info.color_attachments = {color_attachment};
+
+            DepthStencilState depth_stencil{};
+            depth_stencil.depth_write = false;
+            depth_stencil.depth_test = false;
+
+            // clang-format off
+            MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(ShadowAtlasDebugLayout)
+                MIZU_DESCRIPTOR_SET_LAYOUT_CONSTANT_BUFFER(0, 1, ShaderType::Fragment) // g_cascaded_shadow_info
+                MIZU_DESCRIPTOR_SET_LAYOUT_TEXTURE_SRV(2, 1, ShaderType::Fragment)     // g_cascaded_shadow_atlas
+            MIZU_END_DESCRIPTOR_SET_LAYOUT()
+            // clang-format on
+
+            const std::array writes = {
+                WriteDescriptor::ConstantBuffer(0, cascaded_data.cascaded_shadow_info_allocation.view),
+                WriteDescriptor::TextureSrv(2, ImageResourceView::create(resources.get_image(data.shadow_atlas))),
+            };
+
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
+                ShadowAtlasDebugLayout::get_layout(), DescriptorSetAllocationType::Transient);
+            descriptor_set->update(writes);
+
+            constexpr float MARGIN_WIDTH_RATIO = 0.01f;
+            constexpr float MARGIN_HEIGHT_RATIO = 0.04f;
+            constexpr float MAX_ATLAS_RATIO = 0.4f;
+
+            const float width = static_cast<float>(view_data.width);
+            const float height = static_cast<float>(view_data.height);
+
+            const float columns = static_cast<float>(num_cascades);
+            const float rows = static_cast<float>(num_lights);
+            const float cell_size = std::min(width * MAX_ATLAS_RATIO / columns, height * MAX_ATLAS_RATIO / rows);
+
+            command.begin_render_pass(pass_info);
+            {
+                const auto pipeline = get_graphics_pipeline(
+                    CascadedShadowDebugVS{},
+                    CascadedShadowAtlasDebugFS{},
+                    RasterizationState{},
+                    depth_stencil,
+                    ColorBlendState{},
+                    create_framebuffer_info(pass_info));
+                command.bind_pipeline(pipeline);
+
+                command.bind_descriptor_set(descriptor_set, 0);
+
+                command.set_viewport({
+                    .x = width * MARGIN_WIDTH_RATIO,
+                    .y = height * MARGIN_HEIGHT_RATIO,
+                    .width = cell_size * columns,
+                    .height = cell_size * rows,
+                });
+
+                FullscreenHelpers::draw_fullscreen_triangle(command);
+            }
+            command.end_render_pass();
+        });
+}
+
+void add_cascaded_shadow_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
+{
+    if (blackboard.get<CascadedShadowData>().num_shadow_casting_directional_lights == 0)
+        return;
+
+    if (s_draw_cascade_limits)
+        add_cascade_limits_debug_pass(builder, blackboard);
+
+    if (s_draw_shadow_atlas)
+        add_shadow_atlas_debug_pass(builder, blackboard);
 }
 
 } // namespace Mizu

@@ -1,5 +1,6 @@
 #include "base/base.slang"
 #include "base/descriptor_bindings.slang"
+#include "scene_renderer/cascaded_shadows.slang"
 #include "scene_renderer/light_culling_common.slang"
 #include "lighting/lights.slang"
 #include "lighting/pbr_common.slang"
@@ -40,12 +41,6 @@ StructuredBuffer<float> g_cascade_splits : register(t4, space1);
 MIZU_VK_BINDING_SRV(5, 1)
 StructuredBuffer<float4x4> g_light_space_matrices : register(t5, space1);
 
-struct CascadedShadowInfo
-{
-    uint32_t num_cascades;
-    uint32_t num_lights;
-};
-
 MIZU_VK_BINDING_CBV(1, 1)
 ConstantBuffer<CascadedShadowInfo> g_cascaded_shadow_info : register(b1, space1);
 
@@ -73,14 +68,7 @@ float shadow_visibility(uint32_t light_idx, float3 position_ws, float3 normal, f
 
     float4 position_vs = mul(g_camera_info.view, float4(position_ws, 1.0f));
 
-    uint32_t cascade_idx = 0;
-    for (uint32_t i = 0; i < num_cascades - 1; ++i)
-    {
-        if (position_vs.z < g_cascade_splits[i])
-        {
-            cascade_idx = i + 1;
-        }
-    }
+    uint32_t cascade_idx = get_cascade_idx(position_vs.z, g_cascade_splits, num_cascades);
 
     float4x4 light_space_matrix = g_light_space_matrices[light_idx * num_cascades + cascade_idx];
     float4 position_ls = mul(light_space_matrix, float4(position_ws, 1.0f));

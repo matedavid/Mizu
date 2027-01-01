@@ -34,15 +34,14 @@ void add_tonemapping_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& bl
             data.output = pass.attachment_write(view_data.view_output_texture);
         },
         [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
-            const auto input_image = resources.get_image(data.input);
-            const auto output_image = resources.get_image(data.output);
+            const ImageHandle input_image = resources.get_image(data.input);
 
-            FramebufferAttachment color_attachment =
-                resources.get_framebuffer_attachment(data.output, LoadOperation::Clear, StoreOperation::Store);
-
-            ImageResourceViewDescription output_view_desc{};
-            output_view_desc.override_format = ImageFormat::R8G8B8A8_SRGB;
-            color_attachment.rtv = ImageResourceView::create(output_image, output_view_desc);
+            const FramebufferAttachment color_attachment = resources.get_framebuffer_attachment(
+                data.output,
+                LoadOperation::Clear,
+                StoreOperation::Store,
+                {.override_format = ImageFormat::R8G8B8A8_SRGB},
+                glm::vec4{0.0f});
 
             RenderPassInfo pass_info{};
             pass_info.color_attachments = {color_attachment};

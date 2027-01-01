@@ -1,5 +1,6 @@
 #include "shader/shader_registry.h"
 
+#include "render.pipeline/scene_renderer_debug_shaders.h"
 #include "render.pipeline/scene_renderer_shaders.h"
 #include "render.pipeline/scene_shaders.h"
 
@@ -14,6 +15,7 @@ class RenderShaderProvider : public IShaderProvider
 
         register_scene_shaders(registry);
         register_scene_renderer_shaders(registry);
+        register_scene_renderer_debug_shaders(registry);
     }
 
   private:
@@ -38,6 +40,16 @@ class RenderShaderProvider : public IShaderProvider
         registry.register_shader<TonemappingFS>();
 
         registry.register_shader<CascadedShadowMappingVS>();
+    }
+
+    void register_scene_renderer_debug_shaders(ShaderRegistry& registry) const
+    {
+        registry.register_shader<GBufferDebugVS>();
+        registry.register_shader<GBufferDebugFS>();
+
+        registry.register_shader<CascadedShadowDebugVS>();
+        registry.register_shader<CascadeLimitsDebugFS>();
+        registry.register_shader<CascadedShadowAtlasDebugFS>();
     }
 };
 

@@ -33,10 +33,11 @@ class SceneRenderer : public IRenderModule
 
     void draw_view(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard);
 
+    void add_debug_passes(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard) const;
     void add_views_composition_pass(
         RenderGraphBuilder& builder,
         RenderGraphResource output_texture,
-        std::span<const RenderGraphResource> view_outputs);
+        std::span<const RenderGraphResource> view_outputs) const;
 
     void update_view_job(uint32_t view_id);
 
