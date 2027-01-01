@@ -38,6 +38,7 @@ LightCullingData create_light_culling_data(
     FrameLinearAllocator& frame_allocator);
 
 void add_light_culling_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard);
+void add_light_culling_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard);
 void add_lighting_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard);
 
 } // namespace Mizu

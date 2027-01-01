@@ -1,7 +1,12 @@
 #include "render_passes/lighting_render_pass.h"
 
+#include <algorithm>
+
+#include "core/variables/debug_vars.h"
+#include "render_core/rhi/render_pass.h"
 #include "render_core/rhi/rhi_helpers.h"
 
+#include "render.pipeline/scene_renderer_debug_shaders.h"
 #include "render.pipeline/scene_renderer_shaders.h"
 #include "render/render_graph/render_graph_blackboard.h"
 #include "render/render_graph/render_graph_builder.h"
@@ -9,12 +14,24 @@
 #include "render/scene/scene_renderer_settings.h"
 #include "render/systems/pipeline_cache.h"
 #include "render/systems/sampler_state_cache.h"
+#include "render/utils/fullscreen_helpers.h"
 #include "render_passes/depth_render_pass.h"
 #include "render_passes/gbuffer_render_pass.h"
 #include "render_passes/shadow_render_pass.h"
 
 namespace Mizu
 {
+
+MIZU_DEBUG_VAR_BOOL(
+    s_draw_light_tiles,
+    "LightCulling.draw_tiles",
+    false,
+    "Tint the light culling tiles by light count");
+MIZU_DEBUG_VAR_UINT32(
+    s_draw_light_tiles_heatmap_max_lights,
+    "LightCulling.draw_tiles_heatmap_max_lights",
+    16,
+    "Number of lights shown at full intensity");
 
 LightCullingData create_light_culling_data(
     RenderGraphBuilder& builder,
@@ -105,6 +122,101 @@ void add_light_culling_pass(RenderGraphBuilder& builder, RenderGraphBlackboard& 
 
             const glm::uvec2 num_tiles = light_culling_data.light_culling_info.num_tiles;
             command.dispatch({num_tiles.x, num_tiles.y, 1});
+        });
+}
+
+void add_light_culling_debug_pass(RenderGraphBuilder& builder, const RenderGraphBlackboard& blackboard)
+{
+    if (!s_draw_light_tiles)
+        return;
+
+    const RenderViewData& view_data = blackboard.get<RenderViewData>();
+    const LightCullingData& light_culling_data = blackboard.get<LightCullingData>();
+
+    const uint32_t heatmap_max_lights = std::max(s_draw_light_tiles_heatmap_max_lights, 1u);
+
+    struct PassData
+    {
+        RenderGraphResource tile_visible_lights;
+        RenderGraphResource output;
+    };
+
+    builder.add_pass<PassData>(
+        "LightCullingPass::Debug",
+        [&](RenderGraphPassBuilder& pass, PassData& data) {
+            pass.set_hint(RenderGraphPassHint::Raster);
+
+            data.tile_visible_lights = pass.read(light_culling_data.tile_visible_lights);
+            data.output = pass.attachment_write(view_data.view_output_texture);
+        },
+        [=](CommandBuffer& command, const PassData& data, const RenderGraphPassResources& resources) {
+            struct PushConstant
+            {
+                uint32_t heatmap_max_lights;
+            };
+
+            const FramebufferAttachment color_attachment = resources.get_framebuffer_attachment(
+                data.output,
+                LoadOperation::Load,
+                StoreOperation::Store,
+                {.override_format = ImageFormat::R8G8B8A8_SRGB},
+                glm::vec4{0.0f});
+
+            RenderPassInfo pass_info{};
+            pass_info.color_attachments = {color_attachment};
+
+            DepthStencilState depth_stencil{};
+            depth_stencil.depth_write = false;
+            depth_stencil.depth_test = false;
+
+            ColorBlendState color_blend{};
+            color_blend.method = ColorBlendState::Method::PerAttachment;
+            color_blend.attachments = {
+                ColorBlendState::AttachmentState{
+                    .blend_enabled = true,
+                    .src_color_blend_factor = ColorBlendState::BlendFactor::SourceAlpha,
+                    .dst_color_blend_factor = ColorBlendState::BlendFactor::OneMinusSourceAlpha,
+                    .color_blend_op = ColorBlendState::BlendOperation::Add,
+                    .src_alpha_blend_factor = ColorBlendState::BlendFactor::Zero,
+                    .dst_alpha_blend_factor = ColorBlendState::BlendFactor::One,
+                    .alpha_blend_op = ColorBlendState::BlendOperation::Add,
+                },
+            };
+
+            // clang-format off
+            MIZU_BEGIN_DESCRIPTOR_SET_LAYOUT(LightCullingDebugLayout)
+                MIZU_DESCRIPTOR_SET_LAYOUT_CONSTANT_BUFFER(0, 1, ShaderType::Fragment)       // g_light_culling_info
+                MIZU_DESCRIPTOR_SET_LAYOUT_STRUCTURED_BUFFER_SRV(0, 1, ShaderType::Fragment) // g_tile_visible_lights
+            MIZU_END_DESCRIPTOR_SET_LAYOUT()
+            // clang-format on
+
+            const std::array writes = {
+                WriteDescriptor::ConstantBuffer(0, light_culling_data.light_culling_info_allocation.view),
+                WriteDescriptor::StructuredBufferSrv(
+                    0, BufferResourceView::create(resources.get_buffer(data.tile_visible_lights))),
+            };
+
+            const DescriptorSetHandle descriptor_set = g_render_device->allocate_descriptor_set(
+                LightCullingDebugLayout::get_layout(), DescriptorSetAllocationType::Transient);
+            descriptor_set->update(writes);
+
+            command.begin_render_pass(pass_info);
+            {
+                const auto pipeline = get_graphics_pipeline(
+                    LightCullingDebugVS{},
+                    LightCullingDebugFS{},
+                    RasterizationState{},
+                    depth_stencil,
+                    color_blend,
+                    create_framebuffer_info(pass_info));
+                command.bind_pipeline(pipeline);
+
+                command.bind_descriptor_set(descriptor_set, 0);
+                command.push_constant(PushConstant{.heatmap_max_lights = heatmap_max_lights});
+
+                FullscreenHelpers::draw_fullscreen_triangle(command);
+            }
+            command.end_render_pass();
         });
 }
 

@@ -264,6 +264,7 @@ void SceneRenderer::draw_view(RenderGraphBuilder& builder, RenderGraphBlackboard
 
 void SceneRenderer::add_debug_passes(RenderGraphBuilder& builder, RenderGraphBlackboard& blackboard) const
 {
+    add_light_culling_debug_pass(builder, blackboard);
     add_cascaded_shadow_debug_pass(builder, blackboard);
     add_gbuffer_debug_pass(builder, blackboard);
 

@@ -141,7 +141,12 @@ void cs_main(uint32_t group_index: SV_GroupIndex, uint3 group_id: SV_GroupID, ui
         {
             uint32_t original_value;
             InterlockedAdd(tile_visible_light_count, 1, original_value);
-            tile_visible_lights[original_value] = encode_tile_visible_light(LIGHT_TYPE_POINT, (uint16_t)light_index);
+
+            if (original_value < MAX_LIGHTS_PER_TILE)
+            {
+                tile_visible_lights[original_value] =
+                    encode_tile_visible_light(LIGHT_TYPE_POINT, (uint16_t)light_index);
+            }
         }
     }
 
@@ -153,15 +158,17 @@ void cs_main(uint32_t group_index: SV_GroupIndex, uint3 group_id: SV_GroupID, ui
     {
         uint32_t index = group_id.y * uint32_t(g_light_culling_info.num_tiles.x) + group_id.x;
 
+        uint32_t visible_light_count = min(tile_visible_light_count, MAX_LIGHTS_PER_TILE);
+
         uint32_t offset = index * MAX_LIGHTS_PER_TILE;
-        for (uint32_t i = 0; i < tile_visible_light_count; ++i)
+        for (uint32_t i = 0; i < visible_light_count; ++i)
         {
             g_tile_visible_lights[offset + i] = tile_visible_lights[i];
         }
 
-        if (tile_visible_light_count != MAX_LIGHTS_PER_TILE)
+        if (visible_light_count != MAX_LIGHTS_PER_TILE)
         {
-            g_tile_visible_lights[offset + tile_visible_light_count] = INVALID_TILE_VISIBLE_LIGHT;
+            g_tile_visible_lights[offset + visible_light_count] = INVALID_TILE_VISIBLE_LIGHT;
         }
     }
 }

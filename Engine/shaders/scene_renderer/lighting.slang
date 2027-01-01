@@ -173,7 +173,8 @@ void cs_main(uint3 thread_id: SV_DispatchThreadID)
     uint32_t tile_index = uint32_t(tile_id.y) * g_light_culling_info.num_tiles.x + uint32_t(tile_id.x);
     uint32_t index = tile_index * MAX_LIGHTS_PER_TILE;
 
-    for (uint32_t i = 0; i < g_light_culling_info.num_point_lights; ++i)
+    uint32_t max_visible_lights = min(g_light_culling_info.num_point_lights, MAX_LIGHTS_PER_TILE);
+    for (uint32_t i = 0; i < max_visible_lights; ++i)
     {
         uint16_t tile_visible_light = g_tile_visible_lights[index + i];
         if (tile_visible_light == INVALID_TILE_VISIBLE_LIGHT)

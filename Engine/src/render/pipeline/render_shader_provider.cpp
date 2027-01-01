@@ -50,6 +50,9 @@ class RenderShaderProvider : public IShaderProvider
         registry.register_shader<CascadedShadowDebugVS>();
         registry.register_shader<CascadeLimitsDebugFS>();
         registry.register_shader<CascadedShadowAtlasDebugFS>();
+
+        registry.register_shader<LightCullingDebugVS>();
+        registry.register_shader<LightCullingDebugFS>();
     }
 };
 
